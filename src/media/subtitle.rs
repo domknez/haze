@@ -1,14 +1,37 @@
-//! Subtitles: text cues decoded from the stream's subtitle track or read from an
-//! `.srt` file, and the ones on screen at a moment.
+//! Subtitles: cues decoded from the stream's subtitle track or read from an `.srt`
+//! file, and the ones on screen at a moment. A cue is text, or a picture: DVB
+//! broadcasts, Blu-rays (PGS) and DVDs carry their subtitles as pictures.
 
 use ffmpeg_next as ffmpeg;
+use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cue {
     /// Stream time, in seconds.
     pub start: f64,
     pub end: f64,
-    pub text: String,
+    pub look: Look,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Look {
+    Text(String),
+    Picture(Arc<Picture>),
+}
+
+/// A subtitle drawn as a picture, placed on a canvas that stands for the whole
+/// video picture.
+#[derive(Debug, PartialEq)]
+pub struct Picture {
+    /// Its top left corner on the canvas, in the canvas's pixels.
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+    /// The canvas's size.
+    pub canvas: (u32, u32),
+    /// Its pixels, row after row, RGBA (not premultiplied).
+    pub rgba: Vec<u8>,
 }
 
 /// The cues of the track shown, in time order.
@@ -22,6 +45,12 @@ pub struct Cues {
 const KEPT: usize = 1500;
 /// How long a cue without an end stays up.
 const UNENDING: f64 = 5.0;
+/// How long a picture without an end stays up, unless the next one replaces it:
+/// they come with an end, or with the next (maybe empty) picture.
+const UNENDING_PICTURE: f64 = 60.0;
+/// How long pictures are kept after they're gone, in seconds of the stream: they
+/// take room, and what's been seen is read again after a seek.
+const PICTURES_KEPT: f64 = 120.0;
 
 impl Cues {
     pub fn add(&mut self, cue: Cue) {
@@ -29,9 +58,23 @@ impl Cues {
         if self.cues.get(at.wrapping_sub(1)).is_some_and(|c| *c == cue) {
             return;
         }
+        let picture = matches!(cue.look, Look::Picture(_));
+        let since = cue.start - PICTURES_KEPT;
         self.cues.insert(at, cue);
         if self.cues.len() > KEPT {
             self.cues.remove(0);
+        }
+        if picture {
+            self.cues.retain(|c| !matches!(c.look, Look::Picture(_)) || c.end >= since);
+        }
+    }
+
+    /// The pictures still up at `t` come down then: what comes next replaces them.
+    pub fn end_pictures(&mut self, t: f64) {
+        for c in &mut self.cues {
+            if matches!(c.look, Look::Picture(_)) && c.start < t && t < c.end {
+                c.end = t;
+            }
         }
     }
 
@@ -44,37 +87,114 @@ impl Cues {
         self.cues.clear();
     }
 
-    /// What's on screen at `t`: every cue showing then, one per line.
-    pub fn at(&self, t: f64) -> Option<String> {
+    /// The cues showing at `t`, the most recent last.
+    fn on(&self, t: f64) -> impl Iterator<Item = &Cue> {
         let upto = self.cues.partition_point(|c| c.start <= t);
-        let on: Vec<&str> = self.cues[..upto].iter().rev().take(8).filter(|c| t < c.end).map(|c| c.text.as_str()).collect();
-        (!on.is_empty()).then(|| on.into_iter().rev().collect::<Vec<_>>().join("\n"))
+        let mut on: Vec<&Cue> = self.cues[..upto].iter().rev().take(8).filter(|c| t < c.end).collect();
+        on.reverse();
+        on.into_iter()
+    }
+
+    /// The text on screen at `t`: every cue showing then, one per line.
+    pub fn at(&self, t: f64) -> Option<String> {
+        let on: Vec<&str> = self
+            .on(t)
+            .filter_map(|c| match &c.look {
+                Look::Text(text) => Some(text.as_str()),
+                Look::Picture(_) => None,
+            })
+            .collect();
+        (!on.is_empty()).then(|| on.join("\n"))
+    }
+
+    /// The pictures on screen at `t`.
+    pub fn pictures_at(&self, t: f64) -> Vec<Arc<Picture>> {
+        self.on(t)
+            .filter_map(|c| match &c.look {
+                Look::Picture(p) => Some(p.clone()),
+                Look::Text(_) => None,
+            })
+            .collect()
     }
 }
 
-/// Subtitle codecs that carry text (picture subtitles, DVB and Blu-ray, aren't shown).
-pub fn is_text(id: ffmpeg::codec::Id) -> bool {
+/// Subtitle codecs there are cues in: text, or pictures (DVB, Blu-ray, DVD).
+/// Teletext isn't among them: its decoder needs a library haze is built without.
+pub fn can_show(id: ffmpeg::codec::Id) -> bool {
     use ffmpeg::codec::Id;
-    matches!(id, Id::SUBRIP | Id::SRT | Id::ASS | Id::SSA | Id::MOV_TEXT | Id::WEBVTT | Id::TEXT | Id::SUBVIEWER | Id::MICRODVD)
+    is_picture(id)
+        || matches!(id, Id::SUBRIP | Id::SRT | Id::ASS | Id::SSA | Id::MOV_TEXT | Id::WEBVTT | Id::TEXT | Id::SUBVIEWER | Id::MICRODVD)
 }
 
-/// The cues in a decoded subtitle that arrived in a packet at `pts` seconds.
-pub fn cues(sub: &ffmpeg::Subtitle, pts: f64, duration: Option<f64>) -> Vec<Cue> {
+/// Subtitle codecs that carry pictures, each one replacing those before.
+pub fn is_picture(id: ffmpeg::codec::Id) -> bool {
+    use ffmpeg::codec::Id;
+    matches!(id, Id::DVB_SUBTITLE | Id::HDMV_PGS_SUBTITLE | Id::DVD_SUBTITLE | Id::XSUB)
+}
+
+/// The cues in a decoded subtitle that arrived in a packet at `pts` seconds;
+/// pictures are placed on a `canvas` of that size.
+pub fn cues(sub: &ffmpeg::Subtitle, pts: f64, duration: Option<f64>, canvas: (u32, u32)) -> Vec<Cue> {
     let start = pts + f64::from(sub.start()) / 1000.0;
-    let end = match sub.end() {
-        0 | u32::MAX => pts + duration.filter(|d| *d > 0.0).unwrap_or(UNENDING),
+    let unending = |longest: f64| pts + duration.filter(|d| *d > 0.0).unwrap_or(longest);
+    let end = |longest| match sub.end() {
+        0 | u32::MAX => unending(longest),
         e => pts + f64::from(e) / 1000.0,
     };
     sub.rects()
         .filter_map(|r| match r {
-            ffmpeg::subtitle::Rect::Text(t) => Some(t.get().to_string()),
-            ffmpeg::subtitle::Rect::Ass(a) => Some(ass_text(a.get())),
-            _ => None,
+            ffmpeg::subtitle::Rect::Text(t) => text_cue(t.get()),
+            ffmpeg::subtitle::Rect::Ass(a) => text_cue(&ass_text(a.get())),
+            // SAFETY: the rect is a bitmap, whose data ffmpeg filled in.
+            ffmpeg::subtitle::Rect::Bitmap(b) => unsafe { picture(&*b.as_ptr(), canvas) }.map(|p| Look::Picture(Arc::new(p))),
+            ffmpeg::subtitle::Rect::None(_) => None,
         })
-        .map(|t| t.trim().to_string())
-        .filter(|t| !t.is_empty())
-        .map(|text| Cue { start, end, text })
+        .map(|look| {
+            let end = end(if matches!(look, Look::Picture(_)) { UNENDING_PICTURE } else { UNENDING });
+            Cue { start, end, look }
+        })
         .collect()
+}
+
+fn text_cue(text: &str) -> Option<Look> {
+    let text = text.trim();
+    (!text.is_empty()).then(|| Look::Text(text.to_string()))
+}
+
+/// A bitmap subtitle's picture: its pixels are indices into a palette of
+/// `0xAARRGGBB` colours.
+///
+/// # Safety
+/// `rect` is a bitmap rect ffmpeg decoded: `data[0]` holds `h` rows of `linesize[0]`
+/// bytes, `data[1]` its `nb_colors` colours.
+unsafe fn picture(rect: &ffmpeg::ffi::AVSubtitleRect, canvas: (u32, u32)) -> Option<Picture> {
+    let (w, h) = (usize::try_from(rect.w).ok()?, usize::try_from(rect.h).ok()?);
+    let (stride, colors) = (usize::try_from(rect.linesize[0]).ok()?, usize::try_from(rect.nb_colors).ok()?);
+    if w == 0 || h == 0 || stride < w || rect.data[0].is_null() || rect.data[1].is_null() {
+        return None;
+    }
+    // SAFETY: as the caller says.
+    let (pixels, palette) = unsafe {
+        (std::slice::from_raw_parts(rect.data[0], stride * h), std::slice::from_raw_parts(rect.data[1].cast::<u32>(), colors.min(256)))
+    };
+    let rgba = paint(pixels, stride, w, palette);
+    // Fully see-through: nothing to show (a clear).
+    if rgba.chunks_exact(4).all(|p| p[3] == 0) {
+        return None;
+    }
+    Some(Picture { x: u32::try_from(rect.x).ok()?, y: u32::try_from(rect.y).ok()?, width: w as u32, height: h as u32, canvas, rgba })
+}
+
+/// The RGBA pixels of `w`-wide rows of palette indices, `stride` bytes apart.
+fn paint(pixels: &[u8], stride: usize, w: usize, palette: &[u32]) -> Vec<u8> {
+    let mut rgba = Vec::with_capacity(pixels.len() / stride * w * 4);
+    for row in pixels.chunks(stride) {
+        for &i in &row[..w] {
+            let c = palette.get(usize::from(i)).copied().unwrap_or(0);
+            rgba.extend_from_slice(&[(c >> 16) as u8, (c >> 8) as u8, c as u8, (c >> 24) as u8]);
+        }
+    }
+    rgba
 }
 
 /// The words of an ASS event as ffmpeg gives it
@@ -140,7 +260,7 @@ pub fn parse_srt(text: &str) -> Vec<Cue> {
         let (Some(start), Some(end)) = (srt_time(from), srt_time(to.split_whitespace().next().unwrap_or(""))) else { continue };
         let words = lines.map(strip_tags).collect::<Vec<_>>().join("\n");
         if !words.trim().is_empty() {
-            cues.push(Cue { start, end, text: words.trim().to_string() });
+            cues.push(Cue { start, end, look: Look::Text(words.trim().to_string()) });
         }
     }
     cues
@@ -178,7 +298,49 @@ mod tests {
     use super::*;
 
     fn cue(start: f64, end: f64, text: &str) -> Cue {
-        Cue { start, end, text: text.into() }
+        Cue { start, end, look: Look::Text(text.into()) }
+    }
+
+    fn picture(start: f64, end: f64, x: u32) -> Cue {
+        let p = Picture { x, y: 500, width: 1, height: 1, canvas: (720, 576), rgba: vec![255; 4] };
+        Cue { start, end, look: Look::Picture(Arc::new(p)) }
+    }
+
+    #[test]
+    fn paints_palette_pixels() {
+        // Two rows of two, padded to four bytes each.
+        let pixels = [0, 1, 9, 9, 1, 0, 9, 9];
+        let palette = [0x0000_0000, 0x80FF_2010];
+        assert_eq!(paint(&pixels, 4, 2, &palette), [0, 0, 0, 0, 255, 32, 16, 128, 255, 32, 16, 128, 0, 0, 0, 0]);
+        // An index past the palette is see-through.
+        assert_eq!(paint(&[5], 1, 1, &palette), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn a_picture_stays_until_the_next_comes() {
+        let mut c = Cues::default();
+        c.add(picture(10.0, 70.0, 1));
+        c.add(cue(11.0, 12.0, "words"));
+        assert_eq!(c.pictures_at(11.0).len(), 1);
+        assert_eq!(c.at(11.0).as_deref(), Some("words"), "pictures aren't text");
+        c.end_pictures(15.0);
+        c.add(picture(15.0, 70.0, 2));
+        let on = c.pictures_at(16.0);
+        assert_eq!(on.iter().map(|p| p.x).collect::<Vec<_>>(), [2]);
+        // A clear (no picture) just ends the one up.
+        c.end_pictures(20.0);
+        assert!(c.pictures_at(21.0).is_empty());
+        assert_eq!(c.pictures_at(12.0).len(), 1, "the first one, before the second");
+    }
+
+    #[test]
+    fn keeps_only_recent_pictures() {
+        let mut c = Cues::default();
+        c.add(picture(0.0, 5.0, 1));
+        c.add(cue(1.0, 2.0, "old words stay"));
+        c.add(picture(500.0, 505.0, 2));
+        assert!(c.pictures_at(1.0).is_empty());
+        assert_eq!(c.at(1.5).as_deref(), Some("old words stay"));
     }
 
     #[test]

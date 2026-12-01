@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Picture subtitles: DVB subtitles of broadcast channels, Blu-ray (PGS) and DVD ones
+  show in the sound and subtitles menu along with text ones, drawn where the
+  broadcaster placed them, kept clear of the controls
+
 ## 0.1.13 (2026-11-25)
 
 - Record from the guide: right-click a programme on now or still to come, *Record*,

@@ -71,8 +71,14 @@ fn options(request: &super::Request) -> ffmpeg::Dictionary<'static> {
     o
 }
 
-/// The subtitle track shown: its index, decoder and time base.
-type SubtitleTrack = (usize, ffmpeg::decoder::Subtitle, ffmpeg::Rational);
+/// The subtitle track shown.
+struct SubtitleTrack {
+    index: usize,
+    decoder: ffmpeg::decoder::Subtitle,
+    time_base: ffmpeg::Rational,
+    /// Its cues are pictures, each replacing those before.
+    pictures: bool,
+}
 
 /// An open stream being read: which of its streams play, and where their packets go.
 struct Demuxer<'a> {
@@ -219,7 +225,7 @@ impl<'a> Demuxer<'a> {
             start: (start != ffmpeg::ffi::AV_NOPTS_VALUE).then(|| start as f64 / f64::from(ffmpeg::ffi::AV_TIME_BASE)),
             audio_track: audio_tracks.iter().position(|t| Some(t.stream) == self.audio_index),
             audio_tracks,
-            subtitle_tracks: tracks(Type::Subtitle, &|s| subtitle::is_text(s.parameters().id())),
+            subtitle_tracks: tracks(Type::Subtitle, &|s| subtitle::can_show(s.parameters().id())),
             ..StreamInfo::default()
         }
     }
@@ -310,16 +316,16 @@ impl<'a> Demuxer<'a> {
     }
 
     fn show_subtitles(&mut self, track: Option<usize>) {
-        if let Some((old, ..)) = self.subtitles.take() {
-            set_discard(&mut self.input, old, true);
+        if let Some(old) = self.subtitles.take() {
+            set_discard(&mut self.input, old.index, true);
             self.shared.cues.locked().clear();
         }
         if let Some((i, stream)) = track.and_then(|i| Some((i, self.input.stream(i)?))) {
             match ffmpeg::codec::Context::from_parameters(stream.parameters()).and_then(|c| c.decoder().subtitle()) {
-                Ok(d) => {
-                    let tb = stream.time_base();
+                Ok(decoder) => {
+                    let (time_base, pictures) = (stream.time_base(), subtitle::is_picture(stream.parameters().id()));
                     set_discard(&mut self.input, i, false);
-                    self.subtitles = Some((i, d, tb));
+                    self.subtitles = Some(SubtitleTrack { index: i, decoder, time_base, pictures });
                     // What's been read ahead went by without its subtitles: read it
                     // again from what's playing.
                     if !self.live
@@ -331,7 +337,7 @@ impl<'a> Demuxer<'a> {
                 Err(e) => log_warn!("subtitle track {i}: {e}"),
             }
         }
-        let shown = self.subtitles.as_ref().map(|(i, ..)| *i);
+        let shown = self.subtitles.as_ref().map(|t| t.index);
         let mut info = self.shared.info.locked();
         info.subtitle_track = shown.and_then(|i| info.subtitle_tracks.iter().position(|t| t.stream == i));
         (self.shared.repaint)();
@@ -357,15 +363,20 @@ impl<'a> Demuxer<'a> {
     /// is gone.
     fn pass_on(&mut self, packet: ffmpeg::Packet) -> bool {
         let index = packet.stream();
-        if let Some((i, decoder, tb)) = &mut self.subtitles
-            && *i == index
+        if let Some(track) = &mut self.subtitles
+            && track.index == index
         {
             let mut sub = ffmpeg::Subtitle::new();
-            if let (Some(pts), Ok(true)) = (packet.pts(), decoder.decode(&packet, &mut sub)) {
-                let seconds = |t: i64| t as f64 * f64::from(*tb);
+            if let (Some(pts), Ok(true)) = (packet.pts(), track.decoder.decode(&packet, &mut sub)) {
+                let seconds = |t: i64| t as f64 * f64::from(track.time_base);
                 let duration = (packet.duration() > 0).then(|| seconds(packet.duration()));
+                let canvas = canvas(track, &self.shared.info.locked());
+                let start = seconds(pts) + f64::from(sub.start()) / 1000.0;
                 let mut cues = self.shared.cues.locked();
-                for cue in subtitle::cues(&sub, seconds(pts), duration) {
+                if track.pictures {
+                    cues.end_pictures(start);
+                }
+                for cue in subtitle::cues(&sub, seconds(pts), duration, canvas) {
                     cues.add(cue);
                 }
             }
@@ -447,6 +458,20 @@ pub(super) fn best_video(input: &ffmpeg::format::context::Input) -> Option<usize
             (bitrate(s), i64::from(w) * i64::from(h))
         })
         .map(|s| s.index())
+}
+
+/// The size of the canvas a subtitle track's pictures are placed on: the one its
+/// decoder found in the stream, else the video's (DVB's is 720×576 unless it says
+/// otherwise).
+fn canvas(track: &SubtitleTrack, info: &StreamInfo) -> (u32, u32) {
+    // SAFETY: plain reads of fields of the open decoder.
+    let (w, h) = unsafe { ((*track.decoder.as_ptr()).width, (*track.decoder.as_ptr()).height) };
+    match track.decoder.id() {
+        _ if w > 0 && h > 0 => (w as u32, h as u32),
+        ffmpeg::codec::Id::DVB_SUBTITLE => (720, 576),
+        _ if info.width > 0 && info.height > 0 => (info.width, info.height),
+        _ => (720, 576),
+    }
 }
 
 /// The sound that goes with `video` (in the same program), as ffmpeg judges it.

@@ -2,11 +2,13 @@
 //! and short messages: toasts, and reminders whose time came.
 
 use crate::media::Status;
+use crate::media::subtitle::Picture;
 use crate::ui::app::{Act, App};
 use crate::ui::icons::Icon;
 use crate::ui::style::{colors, metrics, typography};
 use crate::ui::{video, widgets};
 use eframe::egui::{self, Align2, Color32, Rect, Sense, vec2};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// A soft radial glow: `color` at the centre, fading out at `radius`.
@@ -56,6 +58,47 @@ fn subtitles(painter: &egui::Painter, text: &str, picture: Rect, bottom: f32) {
     painter.galley(pos, galley, Color32::WHITE);
 }
 
+/// Subtitle pictures over `picture` (the whole video picture, which their canvas
+/// stands for), lifted clear of anything below `floor`. `uploaded` keeps the
+/// textures of those shown.
+fn subtitle_pictures(
+    ui: &egui::Ui,
+    uploaded: &mut Vec<(Arc<Picture>, egui::TextureHandle)>,
+    pictures: Vec<Arc<Picture>>,
+    picture: Rect,
+    floor: f32,
+) {
+    uploaded.retain(|(p, _)| pictures.iter().any(|q| Arc::ptr_eq(p, q)));
+    let placed: Vec<(Rect, egui::TextureId)> = pictures
+        .into_iter()
+        .map(|p| {
+            let id = match uploaded.iter().find(|(q, _)| Arc::ptr_eq(&p, q)) {
+                Some((_, texture)) => texture.id(),
+                None => {
+                    let image = egui::ColorImage::from_rgba_unmultiplied([p.width as usize, p.height as usize], &p.rgba);
+                    let texture = ui.ctx().load_texture("subtitle", image, egui::TextureOptions::LINEAR);
+                    let id = texture.id();
+                    uploaded.push((p.clone(), texture));
+                    id
+                }
+            };
+            (placed_on(&p, picture), id)
+        })
+        .collect();
+    let Some(all) = placed.iter().map(|(r, _)| *r).reduce(|a, b| a.union(b)) else { return };
+    let lift = (all.bottom() - floor).clamp(0.0, (all.top() - picture.top()).max(0.0));
+    let uv = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+    for (rect, id) in placed {
+        ui.painter().image(id, rect.translate(vec2(0.0, -lift)), uv, Color32::WHITE);
+    }
+}
+
+/// Where subtitle picture `p` goes over the video `picture`.
+fn placed_on(p: &Picture, picture: Rect) -> Rect {
+    let (sx, sy) = (picture.width() / p.canvas.0.max(1) as f32, picture.height() / p.canvas.1.max(1) as f32);
+    Rect::from_min_size(picture.min + vec2(p.x as f32 * sx, p.y as f32 * sy), vec2(p.width as f32 * sx, p.height as f32 * sy))
+}
+
 /// How long a message stays.
 const TOAST: Duration = Duration::from_secs(4);
 
@@ -87,11 +130,13 @@ impl App {
             }
             return;
         };
-        if let Some(text) = player.subtitles() {
+        let (text, pictures) = player.subtitles();
+        let shown = picture.intersect(area);
+        let floor = if self.panels.controls_shown { area.bottom() - metrics::BOTTOM - metrics::GAP * 2.0 } else { shown.bottom() };
+        subtitle_pictures(ui, &mut self.subtitle_pictures, pictures, picture, floor.min(shown.bottom()));
+        if let Some(text) = text {
             // Over the part of the picture that shows.
-            let picture = picture.intersect(area);
-            let floor = if self.panels.controls_shown { area.bottom() - metrics::BOTTOM - metrics::GAP * 2.0 } else { picture.bottom() };
-            subtitles(ui.painter(), &text, picture, floor.min(picture.bottom()) - picture.height() * 0.04);
+            subtitles(ui.painter(), &text, shown, floor.min(shown.bottom()) - shown.height() * 0.04);
         }
         let center = area.center() - vec2(0.0, 30.0);
         let name = self.playing_name();

@@ -97,6 +97,8 @@ pub struct App {
     progress_at: Instant,
     pub session: Session,
     pub video: Video,
+    /// The subtitle pictures shown, uploaded.
+    pub subtitle_pictures: Vec<(std::sync::Arc<crate::media::subtitle::Picture>, egui::TextureHandle)>,
     pub logos: Logos,
     pub discovery: Option<Discovery>,
     pub output: Output,
@@ -182,6 +184,7 @@ impl App {
             progress_at: Instant::now(),
             session: Session::default(),
             video: Video::new(),
+            subtitle_pictures: Vec::new(),
             logos: Logos::new(ctx),
             discovery,
             output: Output::Local,
