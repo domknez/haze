@@ -98,7 +98,7 @@ pub struct StreamInfo {
     pub duration: Option<f64>,
     /// The stream time the stream starts at, when it says: positions count from here.
     pub start: Option<f64>,
-    /// Subtitle tracks with text in them.
+    /// Subtitle tracks that can be shown.
     pub subtitle_tracks: Vec<Track>,
     /// Index into `subtitle_tracks` of the one shown, if any.
     pub subtitle_track: Option<usize>,
@@ -352,10 +352,11 @@ impl Player {
         self.shared.recording.locked().clone()
     }
 
-    /// The subtitles on screen now.
-    pub fn subtitles(&self) -> Option<String> {
-        let t = self.position()?;
-        self.shared.cues.locked().at(t)
+    /// The subtitles on screen now: text, and pictures.
+    pub fn subtitles(&self) -> (Option<String>, Vec<Arc<subtitle::Picture>>) {
+        let Some(t) = self.position() else { return (None, Vec::new()) };
+        let cues = self.shared.cues.locked();
+        (cues.at(t), cues.pictures_at(t))
     }
 }
 
@@ -420,6 +421,54 @@ mod tests {
         let mut input = ffmpeg_next::format::input(path).unwrap();
         let duration = input.duration() as f64 / f64::from(ffmpeg_next::ffi::AV_TIME_BASE);
         (input.packets().count(), duration)
+    }
+
+    /// The picture with subtitles drawn as pictures, from `subtitles.py`.
+    const PGS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/media/testdata/picture-pgs.mkv");
+    const DVB: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/media/testdata/picture-dvb.ts");
+
+    /// Where subtitle pictures are on their canvas: `(x, y, width, height)` each.
+    type Placed = Vec<(u32, u32, u32, u32)>;
+
+    /// Play `url` with its subtitle track shown, and say where its pictures are as
+    /// they change, at the stream time.
+    fn subtitle_pictures(url: &str) -> Vec<(f64, Placed)> {
+        let request = Request { url: url.into(), user_agent: None, referrer: None, live: false, start_at: None };
+        let player = Player::open(request, Output::Local, 0.0, None, || {});
+        wait_for(&player, |p| p.position().is_some());
+        let track = player.info().subtitle_tracks.first().expect("a subtitle track").stream;
+        player.set_subtitle_track(Some(track));
+        let mut seen: Vec<(f64, Placed)> = Vec::new();
+        let start = Instant::now();
+        while !matches!(player.status(), Status::Ended | Status::Failed(_)) && start.elapsed() < Duration::from_secs(10) {
+            let (_, pictures) = player.subtitles();
+            assert!(pictures.iter().all(|p| p.canvas == (640, 360) && p.rgba.len() == (p.width * p.height * 4) as usize));
+            let now: Vec<_> = pictures.iter().map(|p| (p.x, p.y, p.width, p.height)).collect();
+            if seen.last().is_none_or(|(_, last)| *last != now) {
+                seen.push((player.position().unwrap_or(0.0), now));
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        seen
+    }
+
+    #[test]
+    fn shows_blu_ray_subtitles_each_in_place_of_the_last() {
+        let seen = subtitle_pictures(PGS);
+        let shapes: Vec<_> = seen.iter().map(|(_, s)| s.clone()).collect();
+        assert_eq!(shapes, [vec![], vec![(220, 280, 200, 40)], vec![(270, 290, 100, 30)], vec![]], "{seen:?}");
+        let times: Vec<f64> = seen[1..].iter().map(|(t, _)| *t).collect();
+        for (t, due) in times.iter().zip([1001.7, 1002.3, 1002.9]) {
+            assert!((t - due).abs() < 0.15, "at {t}, due at {due}: {seen:?}");
+        }
+    }
+
+    #[test]
+    fn shows_dvb_subtitles_until_they_are_cleared() {
+        let seen = subtitle_pictures(DVB);
+        let shapes: Vec<_> = seen.iter().map(|(_, s)| s.clone()).collect();
+        assert_eq!(shapes, [vec![], vec![(220, 280, 200, 40)], vec![]], "{seen:?}");
+        assert!((seen[1].0 - 1001.7).abs() < 0.15 && (seen[2].0 - 1003.24).abs() < 0.15, "{seen:?}");
     }
 
     #[test]

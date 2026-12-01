@@ -80,9 +80,10 @@ Secret Service), never in the settings files.
   what plays
 - **The display stays on** while a picture plays, on macOS, Windows and the Linux
   desktops (KDE, GNOME, Xfce and others that let apps keep the screen from blanking)
-- **Audio tracks and subtitles:** pick the language when a channel has several; text
-  subtitles from the stream (SubRip, ASS, WebVTT, MP4 text), or drop an `.srt` on the
-  window (UTF-8 or Windows-1250)
+- **Audio tracks and subtitles:** pick the language when a channel has several;
+  subtitles from the stream, text (SubRip, ASS, WebVTT, MP4 text) or pictures (DVB,
+  Blu-ray PGS, DVD), or drop an `.srt` on the window (UTF-8 or Windows-1250).
+  Teletext subtitles aren't shown
 - **Sleep timer** (the moon by the volume): playing stops in 15 minutes to an hour
   and a half, or when the programme on ends, the sound fading out first
 - **Multiview:** up to four live channels at once (right-click a channel, *Watch

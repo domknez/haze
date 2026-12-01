@@ -114,7 +114,14 @@ fn probe(url: &str, seconds: u64, from: Option<f64>) -> bool {
             player.set_subtitle_track(Some(track.stream));
             subtitles_on = true;
         }
-        let line = player.subtitles();
+        let (text, pictures) = player.subtitles();
+        let line = text.or_else(|| {
+            let sizes: Vec<String> = pictures
+                .iter()
+                .map(|p| format!("[picture {}x{} at {},{} on {}x{}]", p.width, p.height, p.x, p.y, p.canvas.0, p.canvas.1))
+                .collect();
+            (!sizes.is_empty()).then(|| sizes.join(" "))
+        });
         if line.is_some() && line != said {
             println!(
                 "{:5.1}s subtitle at {:.2}: {}",
