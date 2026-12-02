@@ -19,7 +19,12 @@ jobs:
           components: rustfmt, clippy
       - name: System libraries
         run: ./.github/linux-deps.sh
+      - name: ffmpeg version
+        shell: bash
+        run: ./.github/ffmpeg-version.sh
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ffmpeg-${{ env.FFMPEG_VERSION }}
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
 
@@ -45,6 +50,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./.github/windows-ffmpeg.sh
+      - name: ffmpeg version
+        shell: bash
+        run: ./.github/ffmpeg-version.sh
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ffmpeg-${{ env.FFMPEG_VERSION }}
       - run: cargo test
       - run: cargo build --release
