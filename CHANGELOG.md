@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.15 (2026-12-02)
+
 - Timeshift: a live channel is kept on disk as it plays (its last hour), so it can
   be paused and carried on where it paused, gone back in with ← → or a click on the
   programme's bar, and caught up with by *Go live* (or End); how far behind live it
