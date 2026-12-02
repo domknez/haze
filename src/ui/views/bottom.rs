@@ -69,9 +69,22 @@ impl App {
                 ui.set_width(text_w);
                 ui.add_space(2.0);
                 ui.horizontal(|ui| {
-                    let (r, _) = ui.allocate_exact_size(vec2(if live { 44.0 } else { 0.0 }, 18.0), Sense::hover());
-                    if live {
-                        widgets::tag(ui.painter(), r.left_center(), "LIVE", p.accent, p.on_accent);
+                    // Live, or how far behind it what plays is.
+                    let behind = self.behind_live().filter(|_| live).map(|b| format!("−{}", duration_text(b)));
+                    let width = match &behind {
+                        Some(b) => 14.0 + 7.5 * b.chars().count() as f32,
+                        None if live => 44.0,
+                        None => 0.0,
+                    };
+                    let (r, _) = ui.allocate_exact_size(vec2(width, 18.0), Sense::hover());
+                    match &behind {
+                        Some(b) => {
+                            widgets::tag(ui.painter(), r.left_center(), b, p.hl_strong, p.text);
+                        }
+                        None if live => {
+                            widgets::tag(ui.painter(), r.left_center(), "LIVE", p.accent, p.on_accent);
+                        }
+                        None => {}
                     }
                     let g = widgets::ellipsize(ui, &eyebrow, typography::secondary(), p.dim, text_w - 50.0);
                     ui.label(egui::WidgetText::Galley(g));
@@ -156,6 +169,11 @@ impl App {
                 }
             }
             Some(Playing::Live { key }) => {
+                if self.behind_live().is_some()
+                    && widgets::pill(ui, None, "Go live", true).on_hover_text("Catch up with live (End)").clicked()
+                {
+                    acts.push(Act::GoLive);
+                }
                 let channel = self.channel(key);
                 let start = channel.and_then(|c| self.now_on(c).cloned().filter(|_| c.catchup.is_some()));
                 if let Some(prog) = start
@@ -191,8 +209,9 @@ impl App {
         let now = time::now();
         let list: Vec<Programme> = self.guide.ready().map(|g| g.for_channel(&channel).to_vec()).unwrap_or_default();
         let current = list.iter().position(|pr| pr.is_on(now));
-        // Progress through the programme on now.
-        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());
+        // Progress through the programme on now, and where what plays is in it when
+        // it's behind live; what's kept of it can be clicked to go to.
+        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::click());
         match current.map(|i| &list[i]) {
             Some(prog) => {
                 let left = ui.painter().text(rect.left_center(), Align2::LEFT_CENTER, hhmm(prog.start), typography::meta(), p.faint);
@@ -200,6 +219,12 @@ impl App {
                 let track =
                     Rect::from_min_max(pos2(left.right() + 12.0, rect.center().y - 2.5), pos2(right.left() - 12.0, rect.center().y + 2.5));
                 widgets::progress(ui.painter(), track, prog.progress(now), p.accent, p.hl_strong);
+                let at = |t: f64| track.left() + track.width() * ((t - prog.start as f64) / (prog.stop - prog.start).max(1) as f64) as f32;
+                if let Some(behind) = self.behind_live() {
+                    let x = at(now as f64 - behind).clamp(track.left(), track.right());
+                    ui.painter().circle_filled(pos2(x, track.center().y), 6.0, p.text);
+                }
+                self.seek_in_kept(&resp, track, prog, now, acts);
             }
             None => {
                 let text = if self.guide.is_loading() { "Loading the guide…" } else { "No guide for this channel" };
@@ -247,6 +272,25 @@ impl App {
                 }
             }
         });
+    }
+
+    /// A click on the programme's bar at a moment still kept goes back to it.
+    fn seek_in_kept(&self, resp: &egui::Response, track: Rect, prog: &Programme, now: i64, acts: &mut Vec<Act>) {
+        let Some(player) = self.session.player.as_ref() else { return };
+        let (Some((from, live)), Some(pos)) = (player.timeshift(), resp.hover_pos()) else { return };
+        if !track.expand2(vec2(0.0, 8.0)).contains(pos) {
+            return;
+        }
+        let t = prog.start as f64 + f64::from((pos.x - track.left()) / track.width()) * (prog.stop - prog.start) as f64;
+        // That moment, in the stream's time: as far behind live as it's behind now.
+        let target = live - (now as f64 - t);
+        if target < from || t > now as f64 {
+            return;
+        }
+        let resp = resp.clone().on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(format!("Go back to {}", hhmm(t as i64)));
+        if resp.clicked() {
+            acts.push(Act::Seek(target - player.position().unwrap_or(target)));
+        }
     }
 
     /// Position and length of a recording, with a bar to seek on.

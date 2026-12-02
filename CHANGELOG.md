@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Timeshift: a live channel is kept on disk as it plays (its last hour), so it can
+  be paused and carried on where it paused, gone back in with ← → or a click on the
+  programme's bar, and caught up with by *Go live* (or End); how far behind live it
+  plays shows in place of *LIVE*
+- Seeking no longer leaves a picture from before the seek on screen for a while
+
 ## 0.1.14 (2026-12-01)
 
 - Picture subtitles: DVB subtitles of broadcast channels, Blu-ray (PGS) and DVD ones

@@ -1,13 +1,13 @@
 //! Opening a stream and handing its packets to the audio and video threads.
 
 use super::record::Recorder;
-use super::{AudioCmd, DemuxCmd, Error, Recording, Shared, Status, StreamInfo, Track, audio, codec_label, subtitle, video};
+use super::{AudioCmd, DemuxCmd, Error, Recording, Shared, Status, StreamInfo, Track, audio, codec_label, shift, subtitle, video};
 use crate::sync::Lock;
 use ffmpeg::media::Type;
 use ffmpeg_next as ffmpeg;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
-use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Once};
 use std::thread::JoinHandle;
 
@@ -80,6 +80,32 @@ struct SubtitleTrack {
     pictures: bool,
 }
 
+/// A live channel kept on disk as it comes (see [`shift`]), and where it plays from.
+struct Shift {
+    buffer: shift::Buffer,
+    /// The number of the next packet to play.
+    head: u64,
+    /// The packet at `head`, when it's at hand: the decoders had no room for it yet,
+    /// or it has just come in.
+    waiting: Option<ffmpeg::Packet>,
+    /// The connection ended: once everything kept has played, so does the stream.
+    input_ended: bool,
+    /// The decoders were told the stream ended.
+    ended_sent: bool,
+    /// Gone to this moment: the sound starts there, and the picture (which starts
+    /// from a picture before it) catches up with it.
+    sound_from: Option<f64>,
+}
+
+/// What became of a packet handed to the decoders.
+enum Delivery {
+    Taken,
+    /// Its queue is full: here it is back.
+    Full(ffmpeg::Packet),
+    /// The decoder is gone.
+    Gone,
+}
+
 /// An open stream being read: which of its streams play, and where their packets go.
 struct Demuxer<'a> {
     shared: &'a Arc<Shared>,
@@ -94,6 +120,8 @@ struct Demuxer<'a> {
     subtitles: Option<SubtitleTrack>,
     /// The file what plays is recorded into, if it is.
     recorder: Option<Recorder>,
+    /// A live channel's timeshift: it plays from what's kept rather than as it comes.
+    shift: Option<Shift>,
     /// Read to the end; waiting for a seek or the stop.
     ended: bool,
     /// The decoding threads, which end once their packets stop coming.
@@ -143,6 +171,17 @@ impl<'a> Demuxer<'a> {
         for i in 0..input.nb_streams() as usize {
             set_discard(&mut input, i, Some(i) != video_index && Some(i) != audio_index);
         }
+        let shift = if request.live && request.timeshift {
+            match shift::Buffer::new() {
+                Ok(buffer) => Some(Shift { buffer, head: 0, waiting: None, input_ended: false, ended_sent: false, sound_from: None }),
+                Err(e) => {
+                    log_warn!("timeshift: couldn't make room for it: {e}");
+                    None
+                }
+            }
+        } else {
+            None
+        };
         Ok(Some(Demuxer {
             shared,
             live: request.live,
@@ -154,6 +193,7 @@ impl<'a> Demuxer<'a> {
             unheard: None,
             subtitles: None,
             recorder: None,
+            shift,
             ended: false,
             threads: Vec::new(),
         }))
@@ -197,8 +237,11 @@ impl<'a> Demuxer<'a> {
             if let Some(command) = self.next_command(commands) {
                 self.obey(command);
             }
+            if !self.feed() {
+                break;
+            }
             if self.ended {
-                std::thread::sleep(std::time::Duration::from_millis(50));
+                std::thread::sleep(std::time::Duration::from_millis(if self.shift.is_some() { 20 } else { 50 }));
             } else if !self.read_packet()? {
                 break;
             }
@@ -246,7 +289,7 @@ impl<'a> Demuxer<'a> {
         // A speaker that threw its buffer away on pause: carry on from where it paused.
         let resume = self.shared.resume_at.locked().take();
         match resume {
-            Some(t) if !self.live => Some(DemuxCmd::Seek(t)),
+            Some(t) if !self.live || self.shift.is_some() => Some(DemuxCmd::Seek(t)),
             _ => commands.try_recv().ok(),
         }
     }
@@ -255,7 +298,8 @@ impl<'a> Demuxer<'a> {
         match command {
             DemuxCmd::Seek(t) => {
                 // A track's cues come again from where it's read; a file's stay.
-                if self.seek(t) && self.subtitles.is_some() {
+                let done = if self.shift.is_some() { self.shift_seek(t) } else { self.seek(t) };
+                if done && self.subtitles.is_some() {
                     self.shared.cues.locked().clear();
                 }
             }
@@ -294,6 +338,108 @@ impl<'a> Demuxer<'a> {
             self.ended = false;
         }
         done
+    }
+
+    /// Play what's kept from `t` seconds in (from where a picture starts at or
+    /// before it); false when nothing is kept.
+    fn shift_seek(&mut self, t: f64) -> bool {
+        let (video, audio) = (self.video_index, self.audio_index);
+        let (Some(shift), Some(stream)) = (&mut self.shift, video.or(audio)) else { return false };
+        shift.head = shift.buffer.find(t, stream, video.is_some());
+        shift.waiting = None;
+        shift.ended_sent = false;
+        shift.sound_from = Some(t.min(shift.buffer.span().map_or(t, |(_, live)| live)));
+        flush(self.shared, [&self.video_tx, &self.audio_tx]);
+        true
+    }
+
+    /// Hand the decoders what's kept, from where it plays, while they have room.
+    /// False when they're gone.
+    fn feed(&mut self) -> bool {
+        loop {
+            let Some(shift) = &mut self.shift else { return true };
+            let packet = match shift.waiting.take() {
+                Some(packet) => packet,
+                None => {
+                    // What was let go (after a long pause) can't be played.
+                    shift.head = shift.head.max(shift.buffer.first());
+                    if shift.head >= shift.buffer.end() {
+                        if shift.input_ended && !shift.ended_sent {
+                            shift.ended_sent = true;
+                            self.end();
+                        }
+                        return true;
+                    }
+                    match shift.buffer.get(shift.head) {
+                        Ok(Some(packet)) => packet,
+                        Ok(None) => {
+                            shift.head += 1;
+                            continue;
+                        }
+                        Err(e) => {
+                            log_warn!("timeshift: couldn't read back what was kept: {e}");
+                            shift.head += 1;
+                            continue;
+                        }
+                    }
+                }
+            };
+            if self.sound_skipped(&packet) {
+                if let Some(shift) = &mut self.shift {
+                    shift.head += 1;
+                }
+                continue;
+            }
+            match self.deliver(packet, false) {
+                Delivery::Taken => {
+                    if let Some(shift) = &mut self.shift {
+                        shift.head += 1;
+                    }
+                }
+                Delivery::Full(packet) => {
+                    if let Some(shift) = &mut self.shift {
+                        shift.waiting = Some(packet);
+                    }
+                    return true;
+                }
+                Delivery::Gone => return false,
+            }
+        }
+    }
+
+    /// Whether `packet` is sound from before the moment gone to, which is left out.
+    fn sound_skipped(&mut self, packet: &ffmpeg::Packet) -> bool {
+        let Some(shift) = &mut self.shift else { return false };
+        let (Some(from), true) = (shift.sound_from, Some(packet.stream()) == self.audio_index) else { return false };
+        let time_base = self.input.stream(packet.stream()).map(|s| s.time_base());
+        let time = packet.pts().zip(time_base).map(|(t, tb)| t as f64 * f64::from(tb));
+        if time.is_some_and(|t| t < from) {
+            return true;
+        }
+        shift.sound_from = None;
+        false
+    }
+
+    /// Keep `packet` for the timeshift; it plays once its turn comes.
+    fn keep(&mut self, packet: ffmpeg::Packet) {
+        let index = packet.stream();
+        let played = [self.video_index, self.audio_index, self.subtitles.as_ref().map(|t| t.index)].contains(&Some(index));
+        let Some(shift) = &mut self.shift else { return };
+        if !played {
+            return;
+        }
+        let time_base = self.input.stream(index).map(|s| s.time_base());
+        let time = packet.pts().or(packet.dts()).zip(time_base).map(|(t, tb)| t as f64 * f64::from(tb));
+        let number = shift.buffer.end();
+        if let Err(e) = shift.buffer.push(&packet, time) {
+            log_warn!("timeshift: couldn't keep what comes: {e}");
+            return;
+        }
+        // Just in, and next to play: no need to read it back.
+        if shift.head == number && shift.waiting.is_none() {
+            shift.waiting = Some(packet);
+        }
+        *self.shared.timeshift.locked() = shift.buffer.span();
     }
 
     fn switch_audio(&mut self, i: usize) {
@@ -349,7 +495,14 @@ impl<'a> Demuxer<'a> {
         match packet.read(&mut self.input) {
             Ok(()) => Ok(self.pass_on(packet)),
             Err(ffmpeg::Error::Eof) => {
-                self.end();
+                match &mut self.shift {
+                    // What's kept plays on to its end.
+                    Some(shift) => {
+                        shift.input_ended = true;
+                        self.ended = true;
+                    }
+                    None => self.end(),
+                }
                 Ok(true)
             }
             Err(ffmpeg::Error::Other { errno }) if errno == ffmpeg::util::error::EAGAIN => Ok(true),
@@ -358,10 +511,27 @@ impl<'a> Demuxer<'a> {
         }
     }
 
-    /// Subtitles become cues here; sound and picture go to their threads, blocking
-    /// while a queue is full: that's how the stream is paced. False when a decoder
-    /// is gone.
+    /// A packet read: into the recording, if there's one, and on to be played, or
+    /// kept to be played later. False when a decoder is gone.
     fn pass_on(&mut self, packet: ffmpeg::Packet) -> bool {
+        let subtitle = self.subtitles.as_ref().is_some_and(|t| t.index == packet.stream());
+        if !subtitle
+            && let Some(recorder) = &mut self.recorder
+            && let Err(e) = recorder.write(&packet)
+        {
+            self.recording_failed(&format!("couldn't write to the file: {e}"));
+        }
+        if self.shift.is_some() {
+            self.keep(packet);
+            return true;
+        }
+        !matches!(self.deliver(packet, true), Delivery::Gone)
+    }
+
+    /// Subtitles become cues here; sound and picture go to their threads. With
+    /// `wait`, this blocks while a queue is full: that's how a stream that isn't
+    /// kept is paced.
+    fn deliver(&mut self, packet: ffmpeg::Packet, wait: bool) -> Delivery {
         let index = packet.stream();
         if let Some(track) = &mut self.subtitles
             && track.index == index
@@ -380,22 +550,26 @@ impl<'a> Demuxer<'a> {
                     cues.add(cue);
                 }
             }
-            return true;
-        }
-        if let Some(recorder) = &mut self.recorder
-            && let Err(e) = recorder.write(&packet)
-        {
-            self.recording_failed(&format!("couldn't write to the file: {e}"));
+            return Delivery::Taken;
         }
         let target = if Some(index) == self.video_index {
             &self.video_tx
         } else if Some(index) == self.audio_index {
             &self.audio_tx
         } else {
-            return true;
+            return Delivery::Taken;
         };
-        let epoch = self.shared.epoch.load(Ordering::Relaxed);
-        target.as_ref().is_none_or(|tx| tx.send(Packet::Data(packet, epoch)).is_ok())
+        let Some(tx) = target else { return Delivery::Taken };
+        let packet = Packet::Data(packet, self.shared.epoch.load(Ordering::Relaxed));
+        if wait {
+            return if tx.send(packet).is_ok() { Delivery::Taken } else { Delivery::Gone };
+        }
+        match tx.try_send(packet) {
+            Ok(()) => Delivery::Taken,
+            Err(TrySendError::Full(Packet::Data(packet, _))) => Delivery::Full(packet),
+            Err(TrySendError::Full(_)) => Delivery::Taken,
+            Err(TrySendError::Disconnected(_)) => Delivery::Gone,
+        }
     }
 
     /// The decoding threads play out what's queued; the last one to get to the end
@@ -438,12 +612,19 @@ fn seek(input: &mut ffmpeg::format::context::Input, t: f64, shared: &Shared, dec
         log_warn!("seek to {t:.1}s: {e}");
         return false;
     }
+    flush(shared, decoders);
+    true
+}
+
+/// Have the decoders drop what they have queued and decoded (after a seek). A
+/// decoder with a full queue (paused) isn't waited for: it drops what it decoded
+/// once the first packet after the seek comes.
+fn flush(shared: &Shared, decoders: [&Option<SyncSender<Packet>>; 2]) {
     shared.epoch.fetch_add(1, Ordering::Relaxed);
     shared.clock.reset();
     for tx in decoders.into_iter().flatten() {
-        let _ = tx.send(Packet::Flush);
+        let _ = tx.try_send(Packet::Flush);
     }
-    true
 }
 
 /// The picture to show: of an HLS playlist's qualities, the best one.

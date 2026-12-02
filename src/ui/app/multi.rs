@@ -85,7 +85,7 @@ impl App {
             return self.show_toast(&format!("Your provider allows {streams} at once{besides}"));
         }
         let playing = Playing::Live { key: key.clone() };
-        let Some(player) = self.new_player(ctx, &playing, None, Output::Local, 0.0, None) else {
+        let Some(player) = self.new_player(ctx, &playing, None, Output::Local, 0.0, None, false) else {
             return self.show_toast("That can't be played");
         };
         let mut session = Session::default();
@@ -188,7 +188,7 @@ impl App {
         for i in reopen {
             let Some(playing) = self.multi.tiles[i].session.playing.clone() else { continue };
             let previous = self.multi.tiles[i].session.player.take().map(crate::media::Player::stop);
-            if let Some(player) = self.new_player(ctx, &playing, None, Output::Local, 0.0, previous) {
+            if let Some(player) = self.new_player(ctx, &playing, None, Output::Local, 0.0, previous, false) {
                 self.multi.tiles[i].session.restart(player);
             }
         }

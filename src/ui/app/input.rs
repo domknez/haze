@@ -13,7 +13,7 @@ use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 /// Keys that act on their own (no modifier), unless a text field has the keyboard.
-const KEYS: [(Key, fn() -> Act); 15] = [
+const KEYS: [(Key, fn() -> Act); 16] = [
     (Key::Space, || Act::TogglePause),
     (Key::ArrowDown, || Act::Step(1)),
     (Key::PageDown, || Act::Step(1)),
@@ -21,6 +21,7 @@ const KEYS: [(Key, fn() -> Act); 15] = [
     (Key::PageUp, || Act::Step(-1)),
     (Key::ArrowRight, || Act::Seek(10.0)),
     (Key::ArrowLeft, || Act::Seek(-10.0)),
+    (Key::End, || Act::GoLive),
     (Key::F, || Act::ToggleFullscreen),
     (Key::P, || Act::ToggleMini),
     (Key::M, || Act::ToggleMute),
