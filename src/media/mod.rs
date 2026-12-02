@@ -483,12 +483,13 @@ mod tests {
         std::thread::sleep(Duration::from_millis(300));
         let t = player.position().unwrap();
         assert!(t > paused_at && t < paused_at + 0.6, "{paused_at} then {t}");
-        // Seeking while paused shows the picture there.
+        // Seeking while paused shows the picture there (one on its way before the
+        // seek may still show first).
         player.set_paused(true);
         player.seek(1001.4);
-        let serial = player.frame().0;
-        wait_for(&player, |p| p.frame().0 > serial);
+        wait_for(&player, |p| p.frame().1.is_some_and(|f| f.pts < 1001.6));
         assert!(player.frame().1.is_some_and(|f| f.pts < 1001.6), "{:?}", player.frame().1.map(|f| f.pts));
+        assert!(player.paused());
     }
 
     /// The picture with subtitles drawn as pictures, from `subtitles.py`.
