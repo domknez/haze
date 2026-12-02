@@ -3,7 +3,9 @@
 //! as it takes it and drives the [`clock`]; video waits for the clock, so the picture
 //! matches the sound wherever it is heard, even two seconds later on a speaker.
 //! What plays can be [`record`]ed as it is read, and a channel can be recorded in
-//! the background on a connection of its own ([`tape`]).
+//! the background on a connection of its own ([`tape`]). A live channel is kept on
+//! disk as it comes ([`shift`]) and played from there, so it can be paused and gone
+//! back in.
 
 mod audio;
 mod clock;
@@ -12,6 +14,7 @@ pub mod frame;
 mod hwaccel;
 mod manifest;
 mod record;
+mod shift;
 pub mod subtitle;
 mod tape;
 mod video;
@@ -36,6 +39,8 @@ pub struct Request {
     pub live: bool,
     /// Where to begin, in seconds from the start: a movie carried on.
     pub start_at: Option<f64>,
+    /// Keep a live channel as it comes, so it can be paused and gone back in.
+    pub timeshift: bool,
 }
 
 /// Why a stream stopped playing.
@@ -147,6 +152,9 @@ pub struct Shared {
     notice: Mutex<Option<String>>,
     /// The subtitles of the track shown, or of a file.
     cues: Mutex<subtitle::Cues>,
+    /// Of a live channel kept for its timeshift: the stream times of the oldest
+    /// and the newest moments kept.
+    timeshift: Mutex<Option<(f64, f64)>>,
     recording: Mutex<Recording>,
     repaint: Box<dyn Fn() + Send + Sync>,
 }
@@ -249,6 +257,7 @@ impl Player {
             resume_at: Mutex::new(None),
             notice: Mutex::new(None),
             cues: Mutex::default(),
+            timeshift: Mutex::default(),
             recording: Mutex::default(),
             repaint: Box::new(repaint),
         });
@@ -318,10 +327,25 @@ impl Player {
         let _ = self.audio.send(AudioCmd::Output(output));
     }
 
+    /// Go to `seconds` in: in a recording, or in what's kept of a live channel.
     pub fn seek(&self, seconds: f64) {
         if !self.request.live {
             let _ = self.demux.send(DemuxCmd::Seek(seconds.max(0.0)));
+        } else if self.timeshift().is_some() {
+            let _ = self.demux.send(DemuxCmd::Seek(seconds));
         }
+    }
+
+    /// Of a live channel kept for its timeshift: the stream times of the oldest and
+    /// the newest moments kept (the newest is live).
+    pub fn timeshift(&self) -> Option<(f64, f64)> {
+        *self.shared.timeshift.locked()
+    }
+
+    /// How far behind live a live channel plays, in seconds, when it's kept.
+    pub fn behind(&self) -> Option<f64> {
+        let (_, live) = self.timeshift()?;
+        Some((live - self.position()?).max(0.0))
     }
 
     pub fn set_audio_track(&self, stream: usize) {
@@ -398,7 +422,7 @@ mod tests {
     const PICTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/media/testdata/picture.ts");
 
     fn play(url: &str) -> Player {
-        let request = Request { url: url.into(), user_agent: None, referrer: None, live: true, start_at: None };
+        let request = Request { url: url.into(), user_agent: None, referrer: None, live: true, start_at: None, timeshift: false };
         Player::open(request, Output::Local, 0.0, None, || {})
     }
 
@@ -423,6 +447,50 @@ mod tests {
         (input.packets().count(), duration)
     }
 
+    fn play_kept(url: &str) -> Player {
+        let request = Request { url: url.into(), user_agent: None, referrer: None, live: true, start_at: None, timeshift: true };
+        Player::open(request, Output::Local, 0.0, None, || {})
+    }
+
+    #[test]
+    fn keeps_a_live_channel_and_goes_back_in_it() {
+        let player = play_kept(PICTURE);
+        // A file comes in at once: all of it is kept straight away.
+        wait_for(&player, |p| p.timeshift().is_some_and(|(_, to)| to > 1003.0));
+        let (from, to) = player.timeshift().unwrap();
+        assert!((from - 1001.4).abs() < 0.05 && to > 1003.3, "{from}..{to}");
+        wait_for(&player, |p| p.position().is_some_and(|t| t > 1002.4));
+        assert!(player.behind().is_some_and(|b| b < 1.0), "{:?}", player.behind());
+        player.seek(1001.5);
+        wait_for(&player, |p| p.position().is_some_and(|t| t < 1002.0));
+        let t = player.position().unwrap();
+        assert!(t < 1002.0, "back to {t}");
+        assert!(player.behind().is_some_and(|b| b > 1.2), "{:?}", player.behind());
+        // Then plays on to the end of what was kept.
+        wait_for(&player, |p| p.status() == Status::Ended);
+        assert_eq!(player.status(), Status::Ended);
+    }
+
+    #[test]
+    fn a_paused_live_channel_carries_on_where_it_paused() {
+        let player = play_kept(PICTURE);
+        wait_for(&player, |p| p.position().is_some_and(|t| t > 1001.8));
+        player.set_paused(true);
+        let paused_at = player.position().unwrap();
+        std::thread::sleep(Duration::from_millis(1200));
+        assert_eq!(player.position(), Some(paused_at));
+        player.set_paused(false);
+        std::thread::sleep(Duration::from_millis(300));
+        let t = player.position().unwrap();
+        assert!(t > paused_at && t < paused_at + 0.6, "{paused_at} then {t}");
+        // Seeking while paused shows the picture there.
+        player.set_paused(true);
+        player.seek(1001.4);
+        let serial = player.frame().0;
+        wait_for(&player, |p| p.frame().0 > serial);
+        assert!(player.frame().1.is_some_and(|f| f.pts < 1001.6), "{:?}", player.frame().1.map(|f| f.pts));
+    }
+
     /// The picture with subtitles drawn as pictures, from `subtitles.py`.
     const PGS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/media/testdata/picture-pgs.mkv");
     const DVB: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/media/testdata/picture-dvb.ts");
@@ -433,7 +501,7 @@ mod tests {
     /// Play `url` with its subtitle track shown, and say where its pictures are as
     /// they change, at the stream time.
     fn subtitle_pictures(url: &str) -> Vec<(f64, Placed)> {
-        let request = Request { url: url.into(), user_agent: None, referrer: None, live: false, start_at: None };
+        let request = Request { url: url.into(), user_agent: None, referrer: None, live: false, start_at: None, timeshift: false };
         let player = Player::open(request, Output::Local, 0.0, None, || {});
         wait_for(&player, |p| p.position().is_some());
         let track = player.info().subtitle_tracks.first().expect("a subtitle track").stream;

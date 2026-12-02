@@ -84,6 +84,11 @@ Secret Service), never in the settings files.
   subtitles from the stream, text (SubRip, ASS, WebVTT, MP4 text) or pictures (DVB,
   Blu-ray PGS, DVD), or drop an `.srt` on the window (UTF-8 or Windows-1250).
   Teletext subtitles aren't shown
+- **Timeshift:** a live channel is kept on disk as it plays (the last hour of it, in
+  the temporary folder), so Space pauses it and it carries on where it paused, ← →
+  go back and forth 10 seconds, and a click on the programme's bar goes back to that
+  moment. How far behind live it plays shows by the title; *Go live* (or End)
+  catches up. Changing channels lets it go
 - **Sleep timer** (the moon by the volume): playing stops in 15 minutes to an hour
   and a half, or when the programme on ends, the sound fading out first
 - **Multiview:** up to four live channels at once (right-click a channel, *Watch

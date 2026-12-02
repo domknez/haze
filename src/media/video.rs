@@ -30,6 +30,8 @@ pub fn run(
     let mut converter = Converter::default();
     let mut ending = false;
     let mut presenter = Presenter { shared: shared.clone(), has_audio, shown: false, skipped: 0, waiting_since: None };
+    // The seek last flushed for: packets of a later one flush first.
+    let mut flushed = shared.epoch.load(Ordering::Relaxed);
 
     while !shared.stopped() {
         let packet = match packets.recv_timeout(Duration::from_millis(50)) {
@@ -39,7 +41,12 @@ pub fn run(
         };
         match packet {
             Packet::Data(_, epoch) | Packet::End(epoch) if epoch != shared.epoch.load(Ordering::Relaxed) => continue,
-            Packet::Data(p, _) => {
+            Packet::Data(p, epoch) => {
+                if epoch != flushed {
+                    flushed = epoch;
+                    decoder.flush();
+                    presenter.shown = false;
+                }
                 if decoder.send_packet(&p).is_err() {
                     continue;
                 }
@@ -47,6 +54,7 @@ pub fn run(
             Packet::Flush => {
                 decoder.flush();
                 presenter.shown = false;
+                flushed = shared.epoch.load(Ordering::Relaxed);
                 continue;
             }
             Packet::Decoder(..) => continue,
@@ -58,7 +66,9 @@ pub fn run(
         while decoder.receive_frame(&mut frame).is_ok() {
             let pts = frame.timestamp().or(frame.pts()).map_or(0.0, |t| t as f64 * f64::from(time_base));
             let Some(picture) = converter.picture(&frame, pts) else { continue };
-            presenter.present(picture);
+            if !presenter.present(picture, flushed) {
+                break;
+            }
             if shared.stopped() {
                 return;
             }
@@ -157,8 +167,13 @@ struct Presenter {
 }
 
 impl Presenter {
-    fn present(&mut self, frame: VideoFrame) {
-        let epoch = self.shared.epoch.load(Ordering::Relaxed);
+    /// Show `frame`, decoded from packets read before seek `epoch`, once its time
+    /// comes; false when a seek came since (it's dropped, and so is what else the
+    /// decoder has of before it).
+    fn present(&mut self, frame: VideoFrame, epoch: u64) -> bool {
+        if self.shared.epoch.load(Ordering::Relaxed) != epoch {
+            return false;
+        }
         if !self.shown {
             // The first picture shows at once, as a still until the sound starts.
             self.shown = true;
@@ -167,16 +182,22 @@ impl Presenter {
                 self.shared.set_status(Status::Playing);
             }
             self.shared.publish(frame);
-            return;
+            return true;
         }
         loop {
             if self.shared.stopped() || self.shared.epoch.load(Ordering::Relaxed) != epoch {
-                return;
+                return false;
             }
             let Some(now) = self.shared.clock.now() else {
                 // Without sound the picture keeps the time (after a seek, too).
                 if !self.has_audio {
                     self.shared.clock.set(frame.pts);
+                    continue;
+                }
+                // Paused after a seek: the sound hasn't had a chance to start.
+                if self.shared.paused.load(Ordering::Relaxed) {
+                    self.waiting_since = None;
+                    std::thread::sleep(Duration::from_millis(10));
                     continue;
                 }
                 let since = *self.waiting_since.get_or_insert_with(Instant::now);
@@ -196,7 +217,7 @@ impl Presenter {
                 Timing::Wait(d) => std::thread::sleep(d),
                 Timing::Skip => {
                     self.skipped += 1;
-                    return;
+                    return true;
                 }
                 Timing::Resync => {
                     self.shared.clock.set(frame.pts);
@@ -207,6 +228,7 @@ impl Presenter {
         }
         self.skipped = 0;
         self.shared.publish(frame);
+        true
     }
 }
 

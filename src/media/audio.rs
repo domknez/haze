@@ -68,6 +68,8 @@ pub fn run(
         _awake: crate::awake::Awake::begin(),
     };
     let mut sound = Sound::new(decoder, time_base);
+    // The seek last flushed for: packets of a later one flush first.
+    let mut flushed = feeder.shared.epoch.load(Ordering::Relaxed);
     while !feeder.shared.stopped() {
         feeder.handle_commands();
         if feeder.hold() {
@@ -80,7 +82,12 @@ pub fn run(
         };
         match packet {
             Packet::Data(_, epoch) | Packet::End(epoch) if epoch != feeder.shared.epoch.load(Ordering::Relaxed) => {}
-            Packet::Data(p, _) => {
+            Packet::Data(p, epoch) => {
+                if epoch != flushed {
+                    flushed = epoch;
+                    sound.decoder.flush();
+                    feeder.sink.flush();
+                }
                 if sound.decoder.send_packet(&p).is_ok() {
                     sound.play_out(&mut feeder);
                 }
@@ -88,6 +95,7 @@ pub fn run(
             Packet::Flush => {
                 sound.decoder.flush();
                 feeder.sink.flush();
+                flushed = feeder.shared.epoch.load(Ordering::Relaxed);
             }
             Packet::Decoder(d, tb) => sound = Sound::new(d, tb),
             Packet::End(_) => {

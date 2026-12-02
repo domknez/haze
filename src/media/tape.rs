@@ -214,7 +214,7 @@ mod tests {
     const CLIP: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/media/testdata/clip.ts");
 
     fn request(url: &str) -> Request {
-        Request { url: url.into(), user_agent: None, referrer: None, live: true, start_at: None }
+        Request { url: url.into(), user_agent: None, referrer: None, live: true, start_at: None, timeshift: false }
     }
 
     fn folder(name: &str) -> PathBuf {

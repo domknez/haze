@@ -11,6 +11,10 @@ use crate::ui::session::Next;
 use eframe::egui;
 use std::time::{Duration, Instant};
 
+/// How far behind live a channel plays before it's told (a few seconds is how far
+/// behind any live stream is, and how far apart its pictures to start from are).
+const BEHIND: f64 = 6.0;
+
 impl App {
     pub(super) fn request_for(&self, playing: &Playing) -> Option<Request> {
         let catalog = self.catalog.ready()?;
@@ -23,6 +27,7 @@ impl App {
                     referrer: c.referrer.clone(),
                     live: true,
                     start_at: None,
+                    timeshift: false,
                 })
             }
             Playing::Catchup { key, programme } => {
@@ -30,14 +35,21 @@ impl App {
                 let login = self.source().and_then(Source::login);
                 let offset = catalog.account.as_ref().map_or(0, |a| a.server_offset);
                 let url = library::catchup_url(c, programme, login.as_ref(), offset)?;
-                Some(Request { url, user_agent: c.user_agent.clone(), referrer: c.referrer.clone(), live: false, start_at: None })
+                Some(Request {
+                    url,
+                    user_agent: c.user_agent.clone(),
+                    referrer: c.referrer.clone(),
+                    live: false,
+                    start_at: None,
+                    timeshift: false,
+                })
             }
             Playing::Movie { key } => {
                 let m = catalog.movies.iter().find(|m| &m.key == key)?;
-                Some(Request { url: m.url.clone(), user_agent: None, referrer: None, live: false, start_at: None })
+                Some(Request { url: m.url.clone(), user_agent: None, referrer: None, live: false, start_at: None, timeshift: false })
             }
             Playing::Episode { episode, .. } => {
-                Some(Request { url: episode.url.clone(), user_agent: None, referrer: None, live: false, start_at: None })
+                Some(Request { url: episode.url.clone(), user_agent: None, referrer: None, live: false, start_at: None, timeshift: false })
             }
         }
     }
@@ -49,12 +61,14 @@ impl App {
         self.keep_progress();
         let previous = self.session.player.take().map(Player::stop);
         self.video.clear();
-        let player = self.new_player(ctx, playing, start_at, self.output.clone(), self.effective_volume(), previous)?;
+        let player = self.new_player(ctx, playing, start_at, self.output.clone(), self.effective_volume(), previous, true)?;
         player.set_picture_delay(self.picture_delay());
         Some(player)
     }
 
-    /// A player for `playing` on `output`, which starts once `after` has stopped.
+    /// A player for `playing` on `output`, which starts once `after` has stopped; a
+    /// live channel is kept for its `timeshift`.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn new_player(
         &self,
         ctx: &egui::Context,
@@ -63,8 +77,9 @@ impl App {
         output: Output,
         volume: f32,
         after: Option<crate::media::Stopping>,
+        timeshift: bool,
     ) -> Option<Player> {
-        let request = Request { start_at, ..self.request_for(playing)? };
+        let request = Request { start_at, timeshift, ..self.request_for(playing)? };
         log_info!("playing {}", crate::iptv::http::redact(&request.url));
         let repaint = ctx.clone();
         // A zero-delay request draws twice (egui lets layouts settle); a frame of video
@@ -191,10 +206,17 @@ impl App {
         }
     }
 
-    /// From the archive (or a programme's start) back to the channel, live.
+    /// From the archive (or a programme's start, or a moment kept) back to the
+    /// channel, live.
     pub(super) fn go_live(&mut self, ctx: &egui::Context) {
-        if let Some(key) = self.session.playing.as_ref().map(|p| p.key().to_string()) {
-            self.play(ctx, Playing::Live { key });
+        if let (Some(player), true) = (&self.session.player, self.session.live()) {
+            if let Some((_, live)) = player.timeshift() {
+                player.seek(live + 1.0);
+            }
+            return;
+        }
+        if let Some(Playing::Catchup { key, .. }) = &self.session.playing {
+            self.play(ctx, Playing::Live { key: key.clone() });
         }
     }
 
@@ -204,11 +226,23 @@ impl App {
         }
     }
 
-    /// Skip `delta` seconds in a recording; live streams don't seek.
+    /// Skip `delta` seconds in a recording, or in what's kept of a live channel
+    /// (no further than live).
     pub(super) fn seek(&self, delta: f64) {
-        if let (Some(p), false) = (&self.session.player, self.session.live()) {
-            p.seek(p.position().unwrap_or(0.0) + delta);
+        let Some(p) = &self.session.player else { return };
+        let Some(at) = p.position() else { return };
+        if !self.session.live() {
+            p.seek(at + delta);
+        } else if let Some((from, live)) = p.timeshift() {
+            p.seek((at + delta).clamp(from, live + 1.0));
         }
+    }
+
+    /// How far behind live the live channel playing is, in seconds, once that's
+    /// worth telling (paused, or gone back in it).
+    pub fn behind_live(&self) -> Option<f64> {
+        let behind = self.session.player.as_ref().filter(|_| self.session.live())?.behind()?;
+        (behind >= BEHIND).then_some(behind)
     }
 
     pub(super) fn audio_track(&mut self, stream: usize) {
