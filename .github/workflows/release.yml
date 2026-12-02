@@ -43,7 +43,7 @@ jobs:
   macos:
     name: macOS (universal)
     needs: version
-    runs-on: macos-latest
+    runs-on: macos-15
     env:
       MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
       MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
