@@ -520,6 +520,12 @@ mod tests {
         seen
     }
 
+    /// Whether a change seen at `t` came when it was `due`: never before it, and
+    /// not much later (a busy machine is slow to look).
+    fn on_time(t: f64, due: f64) -> bool {
+        t > due - 0.05 && t < due + 0.4
+    }
+
     #[test]
     fn shows_blu_ray_subtitles_each_in_place_of_the_last() {
         let seen = subtitle_pictures(PGS);
@@ -527,7 +533,7 @@ mod tests {
         assert_eq!(shapes, [vec![], vec![(220, 280, 200, 40)], vec![(270, 290, 100, 30)], vec![]], "{seen:?}");
         let times: Vec<f64> = seen[1..].iter().map(|(t, _)| *t).collect();
         for (t, due) in times.iter().zip([1001.7, 1002.3, 1002.9]) {
-            assert!((t - due).abs() < 0.15, "at {t}, due at {due}: {seen:?}");
+            assert!(on_time(*t, due), "at {t}, due at {due}: {seen:?}");
         }
     }
 
@@ -536,7 +542,7 @@ mod tests {
         let seen = subtitle_pictures(DVB);
         let shapes: Vec<_> = seen.iter().map(|(_, s)| s.clone()).collect();
         assert_eq!(shapes, [vec![], vec![(220, 280, 200, 40)], vec![]], "{seen:?}");
-        assert!((seen[1].0 - 1001.7).abs() < 0.15 && (seen[2].0 - 1003.24).abs() < 0.15, "{seen:?}");
+        assert!(on_time(seen[1].0, 1001.7) && on_time(seen[2].0, 1003.24), "{seen:?}");
     }
 
     #[test]

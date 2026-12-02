@@ -43,7 +43,7 @@ jobs:
   macos:
     name: macOS (universal)
     needs: version
-    runs-on: macos-latest
+    runs-on: macos-15
     env:
       MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
       MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
@@ -108,7 +108,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: System libraries
         run: ./.github/linux-deps.sh
+      - name: ffmpeg version
+        shell: bash
+        run: ./.github/ffmpeg-version.sh
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ffmpeg-${{ env.FFMPEG_VERSION }}
       - run: cargo build --release --locked
       - name: Package
         run: |
@@ -138,7 +143,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./.github/windows-ffmpeg.sh
+      - name: ffmpeg version
+        shell: bash
+        run: ./.github/ffmpeg-version.sh
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ffmpeg-${{ env.FFMPEG_VERSION }}
       - run: cargo build --release --locked
       - name: Package
         shell: bash
