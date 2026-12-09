@@ -11,12 +11,13 @@ name: Auto release
 # that may bypass the main branch rules. Tags pushed with the workflow's own token
 # would not start the Release workflow.
 #
-# pull_request_target runs this file from main with access to secrets; it never
-# checks out or runs code from the pull request itself.
+# It runs on the push a merge makes, and finds the pull request from the commit:
+# GitHub blocks pull_request_target in public repositories by default (since
+# 2026-12-02). Pushes without a pull request, such as the release commit itself,
+# release nothing.
 
 on:
-  pull_request_target:
-    types: [closed]
+  push:
     branches: [main]
 
 concurrency:
@@ -25,24 +26,37 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      # Decided in a step, not in the job's `if`: a run whose only job is skipped
-      # is reported as a failure ("No jobs were run").
-      - name: Release this pull request?
+      - name: Which pull request?
         id: go
         env:
-          MERGED: ${{ github.event.pull_request.merged }}
-          SKIP: ${{ contains(github.event.pull_request.labels.*.name, 'no-release') }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$MERGED" = true ] && [ "$SKIP" != true ]; then
-            echo "release=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Not released (closed without merging, or labelled no-release)."
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+            --jq "[.[] | select(.merged_at != null and .merge_commit_sha == \"$GITHUB_SHA\")][0] // empty")
+          if [ -z "$pr" ]; then
+            echo "No pull request was merged by this push: nothing to release."
+            exit 0
           fi
+          number=$(jq -r .number <<< "$pr")
+          labels=$(jq -r '[.labels[].name] | join(",")' <<< "$pr")
+          if [[ ",$labels," == *,no-release,* ]]; then
+            echo "#$number is labelled no-release."
+            exit 0
+          fi
+          {
+            echo "release=true"
+            echo "number=$number"
+            echo "labels=$labels"
+            echo "title<<EOF"
+            jq -r .title <<< "$pr"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         if: steps.go.outputs.release
         with:
@@ -52,9 +66,9 @@ jobs:
         if: steps.go.outputs.release
         id: bump
         env:
-          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
-          TITLE: ${{ github.event.pull_request.title }}
-          NUMBER: ${{ github.event.pull_request.number }}
+          LABELS: ${{ steps.go.outputs.labels }}
+          TITLE: ${{ steps.go.outputs.title }}
+          NUMBER: ${{ steps.go.outputs.number }}
         run: |
           case ",$LABELS," in
             *,release:major,*) part="major" ;;
@@ -67,7 +81,7 @@ jobs:
         if: steps.go.outputs.release
         env:
           VERSION: ${{ steps.bump.outputs.version }}
-          NUMBER: ${{ github.event.pull_request.number }}
+          NUMBER: ${{ steps.go.outputs.number }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
