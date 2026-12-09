@@ -145,6 +145,20 @@ Secret Service), never in the settings files.
 <sub>Screenshots use a made-up demo playlist; the picture is
 [Big Buck Bunny](https://peach.blender.org/) (© Blender Foundation, CC BY 3.0).</sub>
 
+## Privacy
+
+haze collects nothing: no usage data, no crash reports, no identifiers, no account.
+It only talks to
+
+- the sources you add (playlists, Xtream panels, guides, channel logos) and the
+  AirPlay speakers you pick;
+- GitHub, for the Free TV lists when you browse them, and to look for a new release
+  (Settings → Updates: with *Update automatically* off it only asks when you press
+  *Check now*).
+
+Your settings, sources and recordings stay on your computer; Xtream passwords are kept
+in the system keychain.
+
 ## Install
 
 Downloads for macOS (Apple Silicon and Intel, ffmpeg built in), Windows and Linux are
