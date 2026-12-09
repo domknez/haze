@@ -28,14 +28,28 @@ permissions:
 
 jobs:
   release:
-    if: github.event.pull_request.merged && !contains(github.event.pull_request.labels.*.name, 'no-release')
     runs-on: ubuntu-latest
     steps:
+      # Decided in a step, not in the job's `if`: a run whose only job is skipped
+      # is reported as a failure ("No jobs were run").
+      - name: Release this pull request?
+        id: go
+        env:
+          MERGED: ${{ github.event.pull_request.merged }}
+          SKIP: ${{ contains(github.event.pull_request.labels.*.name, 'no-release') }}
+        run: |
+          if [ "$MERGED" = true ] && [ "$SKIP" != true ]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Not released (closed without merging, or labelled no-release)."
+          fi
       - uses: actions/checkout@v7
+        if: steps.go.outputs.release
         with:
           ref: main
           ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
       - name: Bump version and changelog
+        if: steps.go.outputs.release
         id: bump
         env:
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
@@ -50,6 +64,7 @@ jobs:
           version=$(python3 scripts/bump-version.py "$part" "$TITLE (#$NUMBER)")
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Commit, tag and push
+        if: steps.go.outputs.release
         env:
           VERSION: ${{ steps.bump.outputs.version }}
           NUMBER: ${{ github.event.pull_request.number }}
