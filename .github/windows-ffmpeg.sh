@@ -7,7 +7,8 @@ asset=$(gh release view latest -R BtbN/FFmpeg-Builds --json assets -q '.assets[]
   grep -E '^ffmpeg-n[0-9.]+-latest-win64-lgpl-shared-[0-9.]+\.zip$' | sort -V | tail -1)
 echo "using $asset"
 gh release download latest -R BtbN/FFmpeg-Builds -p "$asset" -D "$RUNNER_TEMP"
-unzip -q "$RUNNER_TEMP/$asset" -d "$RUNNER_TEMP"
+# 7-Zip, not unzip: windows-latest images stopped shipping unzip.
+7z x -y -o"$RUNNER_TEMP" "$RUNNER_TEMP/$asset" >/dev/null
 dir="$RUNNER_TEMP/${asset%.zip}"
 echo "FFMPEG_DIR=$(cygpath -w "$dir")" >> "$GITHUB_ENV"
 echo "FFMPEG_BIN=$dir/bin" >> "$GITHUB_ENV"
