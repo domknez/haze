@@ -308,6 +308,7 @@ fn keys_page(ui: &mut egui::Ui) {
                 ("M".into(), "Mute"),
                 ("[ ]".into(), "Picture earlier / later"),
                 ("R".into(), "Record / stop recording"),
+                (format!("{cmd}click"), "Watch a channel alongside (multiview)"),
             ],
         ),
         (

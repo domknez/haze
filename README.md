@@ -91,7 +91,8 @@ Secret Service), never in the settings files.
   catches up. Changing channels lets it go
 - **Sleep timer** (the moon by the volume): playing stops in 15 minutes to an hour
   and a half, or when the programme on ends, the sound fading out first
-- **Multiview:** up to four live channels at once (right-click a channel, *Watch
+- **Multiview:** up to four live channels at once (the button on a channel in the
+  list while another plays, ⌘-click / Ctrl+click, or right-click, *Watch
   alongside*); a click on one gives it the sound, a double-click watches it alone.
   Side by side, or picture in picture: the one with the sound big and the others
   small in its corner (V, or the button by the mini player's, switches). Each
