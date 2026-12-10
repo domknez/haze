@@ -308,11 +308,18 @@ fn keys_page(ui: &mut egui::Ui) {
                 ("M".into(), "Mute"),
                 ("[ ]".into(), "Picture earlier / later"),
                 ("R".into(), "Record / stop recording"),
+                (format!("{cmd}click"), "Watch a channel alongside (multiview)"),
             ],
         ),
         (
             "Picture",
-            vec![("F".into(), "Full screen"), ("P".into(), "Mini player"), ("Z".into(), "Fill the window"), ("A".into(), "Picture shape")],
+            vec![
+                ("F".into(), "Full screen"),
+                ("P".into(), "Mini player"),
+                ("Z".into(), "Fill the window"),
+                ("A".into(), "Picture shape"),
+                ("V".into(), "Multiview: picture in picture / side by side"),
+            ],
         ),
         (
             "Finding",

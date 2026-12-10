@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Multiview picture in picture: the channel in focus fills the window and the
+  others play small in its bottom-right corner; a click on a small one swaps it in,
+  with its sound. V, or the button by the mini player's, switches between that and
+  side by side, and the choice is remembered
+- Multiview is easier to find: while a channel plays, the pointer over another one
+  in the list shows a button to watch it alongside, and ⌘-click (Ctrl+click) on a
+  channel does the same
+
 ## 0.1.15 (2026-12-02)
 
 - Timeshift: a live channel is kept on disk as it plays (its last hour), so it can

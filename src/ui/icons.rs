@@ -35,6 +35,10 @@ pub enum Icon {
     Windowed,
     /// A screen with a small one in its corner: the mini player.
     Mini,
+    /// Two screens side by side: multiview's channels next to each other.
+    Split,
+    /// A screen with a smaller one over its corner: multiview's picture in picture.
+    Inset,
     /// An arrow curling back to a bar: watch from the start.
     FromStart,
     /// An arrow down into a tray: an update to install.
@@ -241,6 +245,18 @@ pub fn paint(painter: &Painter, r: Rect, icon: Icon, color: Color32) {
             let s = Stroke::new(stroke.width * 0.9, color);
             painter.add(Shape::closed_line(vec![p(r, 0.08, 0.2), p(r, 0.92, 0.2), p(r, 0.92, 0.8), p(r, 0.08, 0.8)], s));
             painter.rect_filled(Rect::from_min_max(p(r, 0.5, 0.5), p(r, 0.8, 0.7)), 1.0, color);
+        }
+        Icon::Split => {
+            let s = Stroke::new(stroke.width * 0.9, color);
+            for (a, b) in [(0.06, 0.47), (0.53, 0.94)] {
+                painter.add(Shape::closed_line(vec![p(r, a, 0.3), p(r, b, 0.3), p(r, b, 0.7), p(r, a, 0.7)], s));
+            }
+        }
+        Icon::Inset => {
+            let s = Stroke::new(stroke.width * 0.9, color);
+            painter.add(Shape::closed_line(vec![p(r, 0.06, 0.16), p(r, 0.8, 0.16), p(r, 0.8, 0.7), p(r, 0.06, 0.7)], s));
+            let small = Rect::from_min_max(p(r, 0.5, 0.5), p(r, 0.94, 0.84));
+            painter.rect_filled(small, 1.5, color);
         }
         Icon::FromStart => {
             let c = p(r, 0.54, 0.54);

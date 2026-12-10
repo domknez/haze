@@ -99,6 +99,9 @@ pub enum Act {
     ToggleMini,
     /// Fill the window with the picture (its edges cut), or show it whole.
     Fill(bool),
+    /// Multiview: the channel in focus big and the others small in its corner, or
+    /// all side by side.
+    Inset(bool),
     /// Draw the picture in this shape until something else plays.
     Shape(crate::ui::video::Shape),
     ToggleRail,
@@ -197,6 +200,10 @@ impl App {
             Act::Fill(fill) => {
                 self.prefs.update(|p| p.fill = fill);
                 self.show_toast(if fill { "Picture fills the window" } else { "Whole picture" });
+            }
+            Act::Inset(inset) => {
+                self.set_inset(inset);
+                self.show_toast(if inset { "Picture in picture" } else { "Side by side" });
             }
             Act::Shape(shape) => {
                 self.session.shape = shape;

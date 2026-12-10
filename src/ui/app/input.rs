@@ -162,6 +162,9 @@ impl App {
                 if i.consume_key(Modifiers::NONE, Key::Z) {
                     acts.push(Act::Fill(!self.prefs.fill));
                 }
+                if self.multi.on() && i.consume_key(Modifiers::NONE, Key::V) {
+                    acts.push(Act::Inset(!self.prefs.inset));
+                }
                 if i.consume_key(Modifiers::NONE, Key::A) {
                     acts.push(Act::Shape(self.session.shape.next()));
                 }

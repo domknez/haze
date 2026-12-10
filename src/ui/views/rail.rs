@@ -383,20 +383,39 @@ impl App {
         let tex = channel.logo.as_deref().and_then(|u| self.logos.get(u));
         paint_channel(ui, rect, channel, tex, now.as_ref());
         let badge = pos2(rect.right() - 16.0, rect.center().y);
-        if favorite {
+        // While a live channel plays, the pointer over another one offers to watch
+        // it alongside (multiview), in place of its badge; so does ⌘-click.
+        let alongside = self.session.live() && !on && !self.multi.order.contains(&key);
+        let mut add = false;
+        if alongside && resp.contains_pointer() && !lifted {
+            let button = Rect::from_center_size(badge, vec2(28.0, 28.0));
+            let b = ui.interact(button, ui.scope_id().with(("alongside", &key)), Sense::click());
+            if b.hovered() {
+                ui.painter().rect_filled(button, CornerRadius::same(9), p.hl_strong);
+            }
+            icons::paint(
+                ui.painter(),
+                Rect::from_center_size(badge, vec2(15.0, 15.0)),
+                Icon::Split,
+                if b.hovered() { p.text } else { p.dim },
+            );
+            let tip = format!("Watch alongside ({}click)", if cfg!(target_os = "macos") { "⌘-" } else { "Ctrl+" });
+            add = b.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked();
+        } else if favorite {
             icons::paint(ui.painter(), Rect::from_center_size(badge, vec2(13.0, 13.0)), Icon::Star, p.accent);
         } else if let Some(prog) = &now {
             progress_ring(ui.painter(), badge, prog.progress(time::now()));
         }
         ui.set_opacity(opacity);
         let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-        if resp.clicked() {
+        if add || resp.clicked() && alongside && ui.input(|i| i.modifiers.command) {
+            acts.push(Act::AddTile(key.clone()));
+        } else if resp.clicked() {
             acts.push(Act::PlayChannel(key.clone()));
         }
         if place.is_some() {
             favorite_drop(ui, &resp, rect, &key, acts);
         }
-        let alongside = self.session.live() && !on && !self.multi.order.contains(&key);
         resp.context_menu(|ui| channel_menu(ui, &key, favorite, alongside, place, acts));
     }
 
