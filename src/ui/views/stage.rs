@@ -170,15 +170,30 @@ impl App {
         }
     }
 
-    /// Several channels at once: each in its place, the one in focus (whose sound
-    /// plays) outlined; a click brings one into focus, a double-click watches it
-    /// alone, the cross stops it.
+    /// Several channels at once: side by side, or the one in focus big and the
+    /// others small in its corner. The one in focus (whose sound plays) is
+    /// outlined; a click brings one into focus, a double-click watches it alone,
+    /// the cross stops it.
     fn multi_stage(&mut self, ui: &mut egui::Ui, area: Rect, acts: &mut Vec<Act>) {
         let p = colors();
         let focus = self.session.playing.as_ref().map(|pl| pl.key().to_string());
         let order = self.multi.order.clone();
-        for (key, r) in order.iter().zip(crate::ui::app::multi_slots(area.shrink(4.0), order.len())) {
+        let at = order.iter().position(|k| Some(k.as_str()) == focus.as_deref()).unwrap_or(0);
+        let inset = self.prefs.inset;
+        let floor = if self.panels.controls_shown { area.bottom() - metrics::BOTTOM - metrics::GAP * 2.0 } else { area.bottom() };
+        let places = if inset {
+            crate::ui::app::multi_layout(area, order.len(), at, true, floor)
+        } else {
+            crate::ui::app::multi_layout(area.shrink(4.0), order.len(), at, false, floor)
+        };
+        let mut tiles: Vec<(&String, Rect)> = order.iter().zip(places).collect();
+        // The big picture first, the small ones over it.
+        if inset {
+            tiles.sort_by_key(|(key, _)| Some(key.as_str()) != focus.as_deref());
+        }
+        for (key, r) in tiles {
             let focused = focus.as_deref() == Some(key.as_str());
+            let big = inset && focused;
             let (video, player) = if focused {
                 (&self.video, self.session.player.as_ref())
             } else {
@@ -187,10 +202,12 @@ impl App {
                     None => continue,
                 }
             };
-            ui.painter().rect_filled(r, 6.0, Color32::BLACK);
+            let radius = if big { 0.0 } else { 6.0 };
+            ui.painter().rect_filled(r, radius, Color32::BLACK);
             if video.has_picture() {
                 let aspect = player.and_then(|pl| pl.frame().1).map_or(16.0 / 9.0, |f| f.aspect);
-                video.paint(ui.painter(), video::fit(r, aspect));
+                let picture = if big { video::place(r, aspect, self.prefs.fill) } else { video::fit(r, aspect) };
+                video.paint(ui.painter(), picture);
             } else if player.is_some_and(|pl| matches!(pl.status(), Status::Failed(_))) {
                 ui.painter().text(r.center(), Align2::CENTER_CENTER, "Reconnecting…", typography::control(), p.on_video);
             } else {
@@ -202,11 +219,15 @@ impl App {
             } else if resp.clicked() && !focused {
                 acts.push(Act::FocusTile(key.clone()));
             }
-            if focused {
-                ui.painter().rect_stroke(r, 6.0, egui::Stroke::new(2.0, p.accent), egui::StrokeKind::Inside);
+            if big {
+                // The bottom panel names it; the cross keeps clear of the top bar.
+            } else if focused {
+                ui.painter().rect_stroke(r, radius, egui::Stroke::new(2.0, p.accent), egui::StrokeKind::Inside);
+            } else if inset {
+                ui.painter().rect_stroke(r, radius, egui::Stroke::new(1.0, p.glass_strong), egui::StrokeKind::Outside);
             }
             // The channel's name, and a cross to stop it, while the pointer is over it.
-            if resp.hovered() || focused && self.panels.controls_shown {
+            if !big && (resp.hovered() || focused && self.panels.controls_shown) {
                 let name = self.channel(key).map(|c| c.name.clone()).unwrap_or_default();
                 let text = widgets::ellipsize(ui, &name, typography::small_strong(), p.text, r.width() - 80.0);
                 let pill = Rect::from_min_size(r.left_bottom() + vec2(10.0, -10.0 - 28.0), vec2(text.size().x + 20.0, 28.0));
@@ -214,7 +235,8 @@ impl App {
                 ui.painter().galley(pill.center() - text.size() / 2.0, text, p.text);
             }
             if resp.hovered() || resp.contains_pointer() {
-                let close = Rect::from_center_size(r.right_top() + vec2(-22.0, 22.0), vec2(28.0, 28.0));
+                let corner = if big { r.right_top() + vec2(-metrics::GAP, metrics::TOP_BAR + metrics::GAP * 2.0) } else { r.right_top() };
+                let close = Rect::from_center_size(corner + vec2(-22.0, 22.0), vec2(28.0, 28.0));
                 let x = ui.interact(close, ui.scope_id().with(("tile-close", key)), Sense::click());
                 ui.painter().circle_filled(close.center(), 14.0, if x.hovered() { p.glass_strong } else { Color32::from_black_alpha(120) });
                 crate::ui::icons::paint(ui.painter(), close.shrink(9.0), Icon::Close, if x.hovered() { p.text } else { p.on_video });

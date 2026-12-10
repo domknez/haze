@@ -21,7 +21,7 @@ mod sources;
 pub use super::browse::Tab;
 pub use super::session::Playing;
 pub use act::{Act, Popup};
-pub use multi::slots as multi_slots;
+pub use multi::layout as multi_layout;
 pub use refresh::ago;
 pub use sleep::{Timer, left as sleep_left};
 

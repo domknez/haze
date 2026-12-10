@@ -93,7 +93,9 @@ Secret Service), never in the settings files.
   and a half, or when the programme on ends, the sound fading out first
 - **Multiview:** up to four live channels at once (right-click a channel, *Watch
   alongside*); a click on one gives it the sound, a double-click watches it alone.
-  Each channel is a stream of its own: haze keeps to what the provider allows
+  Side by side, or picture in picture: the one with the sound big and the others
+  small in its corner (V, or the button by the mini player's, switches). Each
+  channel is a stream of its own: haze keeps to what the provider allows
 - **Recording** (R, or the dot by the channel buttons): pick a folder (the one used
   last comes up first) and the live channel goes into a Matroska file there, named
   after it and the time, as it comes, nothing encoded again and no second connection

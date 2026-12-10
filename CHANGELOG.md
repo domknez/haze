@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Multiview picture in picture: the channel in focus fills the window and the
+  others play small in its bottom-right corner; a click on a small one swaps it in,
+  with its sound. V, or the button by the mini player's, switches between that and
+  side by side, and the choice is remembered
+
 ## 0.1.15 (2026-12-02)
 
 - Timeshift: a live channel is kept on disk as it plays (its last hour), so it can

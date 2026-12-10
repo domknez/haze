@@ -107,6 +107,13 @@ impl App {
         if widgets::icon_button(ui, Icon::Mini, 34.0, p.dim, "Mini player (P)").clicked() {
             acts.push(Act::ToggleMini);
         }
+        if self.multi.on() {
+            let inset = self.prefs.inset;
+            let (icon, tip) = if inset { (Icon::Split, "Side by side (V)") } else { (Icon::Inset, "Picture in picture (V)") };
+            if widgets::icon_button(ui, icon, 34.0, p.dim, tip).clicked() {
+                acts.push(Act::Inset(!inset));
+            }
+        }
         let sleep = match self.sleep.at {
             Some(at) => format!("Sleep timer: stops {}", crate::ui::app::sleep_left(at, crate::iptv::time::now())),
             None => "Sleep timer".into(),

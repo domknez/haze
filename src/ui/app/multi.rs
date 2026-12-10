@@ -1,5 +1,6 @@
-//! Multiview: up to four live channels at once, side by side. One of them is the
-//! channel in focus, played by the session as any channel is (its sound, the
+//! Multiview: up to four live channels at once, side by side, or the one in focus
+//! big with the others small in its corner (picture in picture). One of them is
+//! the channel in focus, played by the session as any channel is (its sound, the
 //! bottom panel, zapping); the others play beside it without sound. A click on one
 //! brings it into focus, a double-click watches it alone.
 
@@ -63,7 +64,38 @@ pub fn slots(area: Rect, n: usize) -> Vec<Rect> {
         .collect()
 }
 
+/// Where each of `n` pictures goes in `area`, in order: side by side ([`slots`]),
+/// or, when `inset`, the one at `focus` filling the area and the others small in
+/// its bottom-right corner, one above the other, all of them above `floor` (the
+/// controls, when they show).
+pub fn layout(area: Rect, n: usize, focus: usize, inset: bool, floor: f32) -> Vec<Rect> {
+    if !inset || n < 2 {
+        return slots(area, n);
+    }
+    let margin = 16.0;
+    let width = (area.width() * 0.24).clamp(160.0, 420.0).min(area.width() - margin * 2.0);
+    let size = vec2(width, width * 9.0 / 16.0);
+    let bottom = floor.min(area.bottom()) - margin;
+    let mut above = 0;
+    (0..n)
+        .map(|i| {
+            if i == focus {
+                return area;
+            }
+            let top = bottom - size.y - above as f32 * (size.y + margin / 2.0);
+            above += 1;
+            Rect::from_min_size(pos2(area.right() - margin - size.x, top), size)
+        })
+        .collect()
+}
+
 impl App {
+    /// Show the channels side by side, or the one in focus big and the others
+    /// small in its corner.
+    pub(super) fn set_inset(&mut self, inset: bool) {
+        self.prefs.update(|p| p.inset = inset);
+    }
+
     /// Watch live channel `key` beside what's on.
     pub(super) fn add_tile(&mut self, ctx: &egui::Context, key: String) {
         let Some(Playing::Live { key: focus }) = self.session.playing.clone() else {
@@ -208,5 +240,17 @@ mod tests {
         let four = slots(area, 4);
         assert_eq!(four[3], Rect::from_min_size(pos2(804.0, 454.0), vec2(800.0, 450.0)));
         assert_eq!(slots(area, 3).len(), 3);
+    }
+
+    #[test]
+    fn puts_the_channel_in_focus_big_and_the_others_in_its_corner() {
+        let area = Rect::from_min_size(pos2(0.0, 0.0), vec2(1600.0, 900.0));
+        let r = layout(area, 3, 1, true, 800.0);
+        assert_eq!(r[1], area, "the one in focus fills it");
+        assert_eq!(r[0].size(), vec2(384.0, 216.0));
+        assert_eq!((r[0].right(), r[0].bottom()), (1584.0, 784.0), "in the corner, above the controls");
+        assert_eq!(r[2].bottom(), r[0].top() - 8.0, "the next one above it");
+        assert_eq!(layout(area, 2, 0, true, 2000.0)[1].bottom(), 884.0, "no controls: down to the edge");
+        assert_eq!(layout(area, 2, 0, false, 800.0), slots(area, 2), "side by side");
     }
 }

@@ -312,7 +312,13 @@ fn keys_page(ui: &mut egui::Ui) {
         ),
         (
             "Picture",
-            vec![("F".into(), "Full screen"), ("P".into(), "Mini player"), ("Z".into(), "Fill the window"), ("A".into(), "Picture shape")],
+            vec![
+                ("F".into(), "Full screen"),
+                ("P".into(), "Mini player"),
+                ("Z".into(), "Fill the window"),
+                ("A".into(), "Picture shape"),
+                ("V".into(), "Multiview: picture in picture / side by side"),
+            ],
         ),
         (
             "Finding",
