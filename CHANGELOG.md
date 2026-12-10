@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.16 (2026-12-10)
+
 - Multiview picture in picture: the channel in focus fills the window and the
   others play small in its bottom-right corner; a click on a small one swaps it in,
   with its sound. V, or the button by the mini player's, switches between that and
