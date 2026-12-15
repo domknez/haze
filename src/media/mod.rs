@@ -16,6 +16,7 @@ mod manifest;
 mod night;
 mod record;
 mod shift;
+mod stretch;
 pub mod subtitle;
 mod tape;
 mod video;
@@ -148,6 +149,8 @@ pub struct Shared {
     picture_delay_ms: AtomicI32,
     /// Night mode: loud sound brought down, quiet sound up.
     night: AtomicBool,
+    /// How fast it plays (1 = as recorded), as `f64` bits.
+    speed: AtomicU64,
     /// Where to carry on after a pause the output didn't keep its audio through.
     resume_at: Mutex<Option<f64>>,
     /// A problem worth telling about that didn't stop playback (e.g. the speaker
@@ -163,6 +166,11 @@ pub struct Shared {
 }
 
 impl Shared {
+    /// How fast it plays (1 = as recorded).
+    fn speed(&self) -> f64 {
+        f64::from_bits(self.speed.load(Ordering::Relaxed))
+    }
+
     fn set_status(&self, s: Status) {
         let mut cur = self.status.locked();
         if *cur != s {
@@ -258,6 +266,7 @@ impl Player {
             finishing: AtomicU8::new(0),
             picture_delay_ms: AtomicI32::new(0),
             night: AtomicBool::new(false),
+            speed: AtomicU64::new(1f64.to_bits()),
             resume_at: Mutex::new(None),
             notice: Mutex::new(None),
             cues: Mutex::default(),
@@ -321,6 +330,22 @@ impl Player {
     /// its sound is heard.
     pub fn set_picture_delay(&self, ms: i32) {
         self.shared.picture_delay_ms.store(ms, Ordering::Relaxed);
+    }
+
+    /// Whether it plays a live channel (as it comes, not from a file or archive).
+    pub fn live(&self) -> bool {
+        self.request.live
+    }
+
+    /// Play `speed` times as fast (0.5–2), the voices at their own pitch. Live
+    /// channels play as they come.
+    pub fn set_speed(&self, speed: f64) {
+        if self.request.live {
+            return;
+        }
+        let speed = speed.clamp(0.5, 2.0);
+        self.shared.speed.store(speed.to_bits(), Ordering::Relaxed);
+        self.shared.clock.set_speed(speed);
     }
 
     /// Night mode: loud sound brought down, quiet sound (speech) up.
@@ -459,6 +484,32 @@ mod tests {
     fn play_kept(url: &str) -> Player {
         let request = Request { url: url.into(), user_agent: None, referrer: None, live: true, start_at: None, timeshift: true };
         Player::open(request, Output::Local, 0.0, None, || {})
+    }
+
+    /// How long the two seconds of the test picture take to play at `speed`.
+    fn plays_for(speed: f64) -> Duration {
+        let request = Request { url: PICTURE.into(), user_agent: None, referrer: None, live: false, start_at: None, timeshift: false };
+        let player = Player::open(request, Output::Local, 0.0, None, || {});
+        player.set_speed(speed);
+        wait_for(&player, |p| p.frame().1.is_some());
+        let start = Instant::now();
+        wait_for(&player, |p| p.status() == Status::Ended);
+        assert_eq!(player.status(), Status::Ended);
+        start.elapsed()
+    }
+
+    #[test]
+    fn plays_faster_and_slower() {
+        let (fast, normal) = (plays_for(2.0), plays_for(1.0));
+        assert!(fast.as_secs_f64() < normal.as_secs_f64() * 0.7, "2x took {fast:?}, 1x {normal:?}");
+        assert!(fast.as_secs_f64() > 0.7, "2x took {fast:?}");
+    }
+
+    #[test]
+    fn a_live_channel_plays_as_it_comes() {
+        let player = play(PICTURE);
+        player.set_speed(2.0);
+        assert_eq!(player.shared.speed(), 1.0);
     }
 
     #[test]

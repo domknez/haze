@@ -162,6 +162,12 @@ impl App {
                 if i.consume_key(Modifiers::NONE, Key::Z) {
                     acts.push(Act::Fill(!self.prefs.fill));
                 }
+                if i.consume_key(Modifiers::SHIFT, Key::Period) {
+                    acts.push(Act::Speed(self.speed_step(true)));
+                }
+                if i.consume_key(Modifiers::SHIFT, Key::Comma) {
+                    acts.push(Act::Speed(self.speed_step(false)));
+                }
                 if i.consume_key(Modifiers::NONE, Key::S) {
                     acts.push(Act::SavePicture);
                 }

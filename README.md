@@ -89,6 +89,8 @@ Secret Service), never in the settings files.
   go back and forth 10 seconds, and a click on the programme's bar goes back to that
   moment. How far behind live it plays shows by the title; *Go live* (or End)
   catches up. Changing channels lets it go
+- **Speed** (< >, or the button by the controls): films, episodes, recordings and
+  archive programmes at 0.75× to 2×, voices at their own pitch
 - **Save the picture** (S): a still of what plays, as a PNG in Pictures
 - **Night mode** (N, or the sound button): loud scenes come down and speech comes
   up, so nothing startles at a volume where voices are still clear

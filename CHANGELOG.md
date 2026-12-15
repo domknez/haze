@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Speed for films, episodes, recordings and archive programmes: 0.75× to 2×, from
+  the speed button by the controls or < and >, the voices at their own pitch
+
 ## 0.1.18 (2026-12-15)
 
 - Save the picture (S, or the camera by the mini player's button): what shows now

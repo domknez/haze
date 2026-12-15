@@ -1,6 +1,6 @@
 //! Decoding sound, converting it to what the outputs take (stereo 16-bit at
-//! 44.1 kHz), through night mode when it's on, and feeding the output, which sets
-//! the pace and the clock.
+//! 44.1 kHz), stretched when it plays faster or slower, through night mode when
+//! it's on, and feeding the output, which sets the pace and the clock.
 
 use super::demux::Packet;
 use super::{AudioCmd, Shared, Status};
@@ -50,6 +50,8 @@ struct Sound {
     frame: ffmpeg::frame::Audio,
     converted: ffmpeg::frame::Audio,
     samples: Vec<i16>,
+    /// While it plays faster or slower: the stretcher, and the speed it's for.
+    stretch: Option<(super::stretch::Stretch, f64)>,
 }
 
 pub fn run(
@@ -90,6 +92,7 @@ pub fn run(
                 if epoch != flushed {
                     flushed = epoch;
                     sound.decoder.flush();
+                    sound.stretch = None;
                     feeder.sink.flush();
                 }
                 if sound.decoder.send_packet(&p).is_ok() {
@@ -98,6 +101,7 @@ pub fn run(
             }
             Packet::Flush => {
                 sound.decoder.flush();
+                sound.stretch = None;
                 feeder.sink.flush();
                 flushed = feeder.shared.epoch.load(Ordering::Relaxed);
             }
@@ -115,7 +119,7 @@ pub fn run(
 impl Sound {
     fn new(decoder: ffmpeg::decoder::Audio, time_base: ffmpeg::Rational) -> Self {
         let empty = ffmpeg::frame::Audio::empty;
-        Sound { decoder, time_base, resampler: None, frame: empty(), converted: empty(), samples: Vec::new() }
+        Sound { decoder, time_base, resampler: None, frame: empty(), converted: empty(), samples: Vec::new(), stretch: None }
     }
 
     /// Hand everything decoded so far to the output.
@@ -134,10 +138,19 @@ impl Sound {
             let start = start.map(|t| {
                 t + frame.samples() as f64 / f64::from(frame.rate().max(1)) - (held + self.samples.len() / 2) as f64 / f64::from(RATE)
             });
-            if feeder.shared.night.load(Ordering::Relaxed) {
-                feeder.night.process(&mut self.samples);
+            let speed = feeder.shared.speed();
+            if (speed - 1.0).abs() < 1e-3 {
+                self.stretch = None;
+                feeder.send(&mut self.samples, start);
+            } else {
+                if self.stretch.as_ref().is_none_or(|(_, s)| *s != speed) {
+                    self.stretch = Some((super::stretch::Stretch::new(speed), speed));
+                }
+                let Some((stretch, _)) = &mut self.stretch else { continue };
+                for (mut piece, time) in stretch.process(&self.samples, start, RATE) {
+                    feeder.send(&mut piece, time);
+                }
             }
-            feeder.write(&self.samples, start);
             if feeder.shared.stopped() {
                 break;
             }
@@ -169,6 +182,14 @@ impl Feeder {
             let (sink, output) = open_sink(&self.shared, &self.output.clone(), self.volume);
             (self.sink, self.output) = (sink, output);
         }
+    }
+
+    /// Through night mode (when it's on) to the output.
+    fn send(&mut self, samples: &mut [i16], start: Option<f64>) {
+        if self.shared.night.load(Ordering::Relaxed) {
+            self.night.process(samples);
+        }
+        self.write(samples, start);
     }
 
     /// While paused, waits (true); otherwise makes sure the output plays.
@@ -226,12 +247,13 @@ impl Feeder {
     }
 
     /// The clock: the end of what was written, less what the output still holds and
-    /// how long it takes to be heard.
+    /// how long it takes to be heard; each second of that is `speed` seconds of the
+    /// stream.
     fn update_clock(&self, start: Option<f64>, written: usize) {
         let Some(start) = start else { return };
         let delay = f64::from(self.shared.picture_delay_ms.load(Ordering::Relaxed)) / 1000.0;
         let behind = (self.sink.pending_frames() + self.sink.latency_frames()) as f64 / f64::from(RATE) + delay;
-        let heard = start + (written / 2) as f64 / f64::from(RATE) - behind;
+        let heard = start + ((written / 2) as f64 / f64::from(RATE) - behind) * self.shared.speed();
         let clock = &self.shared.clock;
         if clock.now().is_none_or(|now| (now - heard).abs() > CLOCK_SLACK) {
             clock.set(heard);

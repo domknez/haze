@@ -47,6 +47,7 @@ impl App {
                             Popup::Sources => self.sources_menu(ui, acts),
                             Popup::AudioTracks => self.tracks_menu(ui, acts),
                             Popup::Sleep => self.sleep_menu(ui, acts),
+                            Popup::Speed => self.speed_menu(ui, acts),
                             Popup::Reminders => self.reminders_menu(ui, acts),
                             Popup::Recordings => self.recordings_menu(ui, acts),
                             Popup::GuideChannels => {}
@@ -223,6 +224,19 @@ impl App {
         ui.label(
             egui::RichText::new("Drop an .srt file on the window for subtitles of your own").font(typography::meta()).color(colors().faint),
         );
+    }
+
+    fn speed_menu(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        heading(ui, "Speed");
+        for speed in crate::ui::app::SPEEDS {
+            let label = crate::ui::app::speed_label(speed);
+            let detail = if speed == 1.0 { Some("As recorded") } else { None };
+            if menu_row(ui, Icon::Play, &label, detail, (self.speed - speed).abs() < 1e-3).clicked() {
+                acts.push(Act::Speed(speed));
+            }
+        }
+        ui.add_space(4.0);
+        ui.label(egui::RichText::new("Voices keep their pitch. < and > step through.").font(typography::meta()).color(colors().faint));
     }
 
     fn sleep_menu(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
