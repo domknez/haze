@@ -87,7 +87,13 @@ staging=$work/dmg
 mkdir "$staging"
 cp -R "$app" "$staging/"
 ln -s /Applications "$staging/Applications"
-hdiutil create -volname haze -srcfolder "$staging" -fs HFS+ -format UDZO -ov "$dmg" >/dev/null
+# hdiutil now and then fails with "Resource busy" on CI machines: try again.
+for attempt in 1 2 3 4 5; do
+  hdiutil create -volname haze -srcfolder "$staging" -fs HFS+ -format UDZO -ov "$dmg" >/dev/null && break
+  [ "$attempt" = 5 ] && exit 1
+  echo "hdiutil failed, trying again ($attempt)"
+  sleep $((attempt * 5))
+done
 
 if [ -n "$MACOS_SIGN_IDENTITY" ]; then
   codesign --force --timestamp --sign "$MACOS_SIGN_IDENTITY" "$dmg"
