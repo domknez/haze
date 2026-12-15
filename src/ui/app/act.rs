@@ -101,6 +101,10 @@ pub enum Act {
     ToggleMini,
     /// Fill the window with the picture (its edges cut), or show it whole.
     Fill(bool),
+    /// Write the settings worth taking to another computer to a file …
+    ExportSettings,
+    /// … and take such a file in.
+    ImportSettings,
     /// Play films, episodes and recordings this many times as fast.
     Speed(f64),
     /// Save the picture showing now as a PNG.
@@ -211,6 +215,8 @@ impl App {
             }
             Act::SavePicture => self.save_picture(),
             Act::Speed(speed) => self.set_speed(speed),
+            Act::ExportSettings => self.export_settings(ctx),
+            Act::ImportSettings => self.import_settings(ctx),
             Act::Night(on) => {
                 self.prefs.update(|p| p.night = on);
                 if let Some(p) = &self.session.player {

@@ -10,6 +10,7 @@ mod free;
 mod marks;
 mod plans;
 mod progress;
+pub mod transfer;
 
 pub use catchup::catchup_url;
 pub use free::Free;

@@ -200,6 +200,21 @@ impl App {
                 acts.push(Act::AddFree);
             }
         });
+        section(ui, "Move to another computer");
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            if widgets::pill(ui, Some(Icon::Update), "Export…", false).clicked() {
+                acts.push(Act::ExportSettings);
+            }
+            if widgets::pill(ui, Some(Icon::File), "Import…", false).clicked() {
+                acts.push(Act::ImportSettings);
+            }
+        });
+        note(
+            ui,
+            "Sources, favourites, what you watched, reminders and settings in one file. \
+             Passwords stay out: Xtream logins ask for theirs again. Importing adds to what's here.",
+        );
         if self.source().is_none() {
             return;
         }

@@ -91,6 +91,8 @@ Secret Service), never in the settings files.
   catches up. Changing channels lets it go
 - **Speed** (< >, or the button by the controls): films, episodes, recordings and
   archive programmes at 0.75× to 2×, voices at their own pitch
+- **Move to another computer** (Settings → Sources, *Export* / *Import*): sources,
+  favourites, progress, reminders and settings in one file, without passwords
 - **Save the picture** (S): a still of what plays, as a PNG in Pictures
 - **Night mode** (N, or the sound button): loud scenes come down and speech comes
   up, so nothing startles at a volume where voices are still clear
