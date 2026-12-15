@@ -1516,7 +1516,7 @@ dependencies = [
 
 [[package]]
 name = "haze"
-version = "0.1.18"
+version = "0.1.19"
 dependencies = [
  "apple-native-keyring-store",
  "chacha20poly1305",
