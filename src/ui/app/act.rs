@@ -99,6 +99,8 @@ pub enum Act {
     ToggleMini,
     /// Fill the window with the picture (its edges cut), or show it whole.
     Fill(bool),
+    /// Save the picture showing now as a PNG.
+    SavePicture,
     /// Night mode on or off: loud sound down, speech up.
     Night(bool),
     /// Multiview: the channel in focus big and the others small in its corner, or
@@ -203,6 +205,7 @@ impl App {
                 self.prefs.update(|p| p.fill = fill);
                 self.show_toast(if fill { "Picture fills the window" } else { "Whole picture" });
             }
+            Act::SavePicture => self.save_picture(),
             Act::Night(on) => {
                 self.prefs.update(|p| p.night = on);
                 if let Some(p) = &self.session.player {

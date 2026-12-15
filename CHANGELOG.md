@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Save the picture (S, or the camera by the mini player's button): what shows now
+  goes into Pictures as a PNG named after the channel and the time, at the shape
+  it shows in
+
 ## 0.1.17 (2026-12-15)
 
 - Night mode (N, the sound button, or Settings → Picture): loud scenes are brought

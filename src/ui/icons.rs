@@ -35,6 +35,8 @@ pub enum Icon {
     Windowed,
     /// A screen with a small one in its corner: the mini player.
     Mini,
+    /// A camera: save the picture.
+    Camera,
     /// Two screens side by side: multiview's channels next to each other.
     Split,
     /// A screen with a smaller one over its corner: multiview's picture in picture.
@@ -245,6 +247,13 @@ pub fn paint(painter: &Painter, r: Rect, icon: Icon, color: Color32) {
             let s = Stroke::new(stroke.width * 0.9, color);
             painter.add(Shape::closed_line(vec![p(r, 0.08, 0.2), p(r, 0.92, 0.2), p(r, 0.92, 0.8), p(r, 0.08, 0.8)], s));
             painter.rect_filled(Rect::from_min_max(p(r, 0.5, 0.5), p(r, 0.8, 0.7)), 1.0, color);
+        }
+        Icon::Camera => {
+            let s = Stroke::new(stroke.width * 0.9, color);
+            let body = Rect::from_min_max(p(r, 0.08, 0.3), p(r, 0.92, 0.82));
+            painter.rect_stroke(body, w * 0.08, s, eframe::egui::StrokeKind::Middle);
+            painter.add(Shape::closed_line(vec![p(r, 0.34, 0.3), p(r, 0.4, 0.18), p(r, 0.6, 0.18), p(r, 0.66, 0.3)], s));
+            painter.circle_stroke(p(r, 0.5, 0.56), w * 0.15, s);
         }
         Icon::Split => {
             let s = Stroke::new(stroke.width * 0.9, color);

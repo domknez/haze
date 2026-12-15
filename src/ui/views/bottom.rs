@@ -107,6 +107,9 @@ impl App {
         if widgets::icon_button(ui, Icon::Mini, 34.0, p.dim, "Mini player (P)").clicked() {
             acts.push(Act::ToggleMini);
         }
+        if widgets::icon_button(ui, Icon::Camera, 34.0, p.dim, "Save the picture (S)").clicked() {
+            acts.push(Act::SavePicture);
+        }
         if self.multi.on() {
             let inset = self.prefs.inset;
             let (icon, tip) = if inset { (Icon::Split, "Side by side (V)") } else { (Icon::Inset, "Picture in picture (V)") };

@@ -177,19 +177,34 @@ fn default_folder() -> Option<PathBuf> {
 /// `HRT 1 2026-11-25 20.15.mkv`.
 pub(super) fn new_file(folder: &Path, channel: &str, now: i64) -> PathBuf {
     let c = time::civil(now + crate::ui::views::local_offset(now));
-    let stem = format!("{} {}-{:02}-{:02} {:02}.{:02}", safe_name(channel), c.year, c.month, c.day, c.hour, c.minute);
-    (1..)
-        .map(|n| folder.join(if n == 1 { format!("{stem}.mkv") } else { format!("{stem} ({n}).mkv") }))
-        .find(|path| !path.exists())
-        .unwrap_or_else(|| folder.join(format!("{stem}.mkv")))
+    let stem = format!("{} {}-{:02}-{:02} {:02}.{:02}", safe_name(channel, "Recording"), c.year, c.month, c.day, c.hour, c.minute);
+    free_name(folder, &stem, "mkv")
 }
 
-/// `name` fit to be part of a file's name on any system.
-fn safe_name(name: &str) -> String {
+/// A picture file in `folder` not there yet, named after what plays and the local
+/// time to the second: `HRT 1 2026-11-25 20.15.07.png`.
+pub(super) fn picture_file(folder: &Path, name: &str, now: i64) -> PathBuf {
+    let c = time::civil(now + crate::ui::views::local_offset(now));
+    let stem =
+        format!("{} {}-{:02}-{:02} {:02}.{:02}.{:02}", safe_name(name, "Picture"), c.year, c.month, c.day, c.hour, c.minute, c.second);
+    free_name(folder, &stem, "png")
+}
+
+/// `stem.ext` in `folder`, or `stem (2).ext` and on when that's taken.
+fn free_name(folder: &Path, stem: &str, ext: &str) -> PathBuf {
+    (1..)
+        .map(|n| folder.join(if n == 1 { format!("{stem}.{ext}") } else { format!("{stem} ({n}).{ext}") }))
+        .find(|path| !path.exists())
+        .unwrap_or_else(|| folder.join(format!("{stem}.{ext}")))
+}
+
+/// `name` fit to be part of a file's name on any system (`fallback` when nothing
+/// of it is).
+fn safe_name(name: &str, fallback: &str) -> String {
     let safe: String = name.chars().map(|c| if c.is_control() || r#"/\:*?"<>|"#.contains(c) { ' ' } else { c }).collect();
     let safe = safe.split_whitespace().collect::<Vec<_>>().join(" ");
     let safe = safe.trim_matches('.');
-    if safe.is_empty() { "Recording".into() } else { safe.into() }
+    if safe.is_empty() { fallback.into() } else { safe.into() }
 }
 
 pub(super) fn file_name(path: &Path) -> String {
@@ -250,10 +265,10 @@ mod tests {
 
     #[test]
     fn names_files_safely() {
-        assert_eq!(safe_name("HRT 1"), "HRT 1");
-        assert_eq!(safe_name("News: 24/7 <HD>"), "News 24 7 HD");
-        assert_eq!(safe_name("..."), "Recording");
-        assert_eq!(safe_name(" a\tb\n"), "a b");
+        assert_eq!(safe_name("HRT 1", "Recording"), "HRT 1");
+        assert_eq!(safe_name("News: 24/7 <HD>", "Recording"), "News 24 7 HD");
+        assert_eq!(safe_name("...", "Recording"), "Recording");
+        assert_eq!(safe_name(" a\tb\n", "Recording"), "a b");
     }
 
     #[test]

@@ -323,6 +323,7 @@ fn keys_page(ui: &mut egui::Ui) {
                 ("P".into(), "Mini player"),
                 ("Z".into(), "Fill the window"),
                 ("A".into(), "Picture shape"),
+                ("S".into(), "Save the picture (to Pictures)"),
                 ("V".into(), "Multiview: picture in picture / side by side"),
             ],
         ),
