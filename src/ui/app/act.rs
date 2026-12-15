@@ -101,6 +101,10 @@ pub enum Act {
     ToggleMini,
     /// Fill the window with the picture (its edges cut), or show it whole.
     Fill(bool),
+    /// The phone remote on or off …
+    Phone(bool),
+    /// … and a new link for it.
+    NewPhoneLink,
     /// Write the settings worth taking to another computer to a file …
     ExportSettings,
     /// … and take such a file in.
@@ -215,6 +219,8 @@ impl App {
             }
             Act::SavePicture => self.save_picture(),
             Act::Speed(speed) => self.set_speed(speed),
+            Act::Phone(on) => self.set_phone(ctx, on),
+            Act::NewPhoneLink => self.new_phone_link(ctx),
             Act::ExportSettings => self.export_settings(ctx),
             Act::ImportSettings => self.import_settings(ctx),
             Act::Night(on) => {

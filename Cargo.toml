@@ -38,6 +38,7 @@ thiserror = "2"
 unicode-normalization = "0.1"
 # The system's folder picker, for where to record (the desktop portal on Linux).
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
+qrcodegen = "1.8"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { version = "1", features = ["keychain"] }

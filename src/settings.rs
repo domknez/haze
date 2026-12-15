@@ -93,6 +93,10 @@ pub struct Prefs {
     pub inset: bool,
     /// Night mode: loud sound brought down, quiet sound (speech) up.
     pub night: bool,
+    /// The phone remote is on …
+    pub phone: bool,
+    /// … and the key its link carries.
+    pub phone_key: Option<String>,
     /// The settings file changes are saved to; None keeps them in memory.
     file: Option<PathBuf>,
 }
@@ -128,6 +132,8 @@ impl Prefs {
             record_folder: get("record_folder").map(str::to_string),
             inset: get("multiview") == Some("inset"),
             night: get("night") == Some("true"),
+            phone: get("phone") == Some("true"),
+            phone_key: get("phone_key").filter(|k| k.len() >= 16).map(str::to_string),
             file: None,
         }
     }
@@ -147,7 +153,7 @@ impl Prefs {
         }
     }
 
-    fn values(&self) -> [(&'static str, String); 15] {
+    fn values(&self) -> [(&'static str, String); 17] {
         let delays: serde_json::Map<String, serde_json::Value> =
             self.picture_delays.iter().map(|(k, v)| (k.clone(), (*v).into())).collect();
         [
@@ -166,6 +172,8 @@ impl Prefs {
             ("record_folder", self.record_folder.clone().unwrap_or_default()),
             ("multiview", if self.inset { "inset" } else { "side" }.into()),
             ("night", if self.night { "true" } else { "false" }.into()),
+            ("phone", if self.phone { "true" } else { "false" }.into()),
+            ("phone_key", self.phone_key.clone().unwrap_or_default()),
         ]
     }
 }
@@ -190,7 +198,7 @@ pub(crate) fn merge(text: &str, changes: &[(&str, String)]) -> String {
 mod tests {
     use super::*;
 
-    const SAVED: &str = "auto_update=false\nchannel=42\ngroup=Sports\nmultiview=inset\nmuted=true\nnight=true\noutput=Kitchen\npicture=fill\npicture_delays={\"Kitchen\":250}\npin=ab12\nrecord_folder=/home/me/Videos\nsource=a1b2\ntab=movies\ntheme=light\nvolume=0.250\n";
+    const SAVED: &str = "auto_update=false\nchannel=42\ngroup=Sports\nmultiview=inset\nmuted=true\nnight=true\noutput=Kitchen\nphone=false\nphone_key=\npicture=fill\npicture_delays={\"Kitchen\":250}\npin=ab12\nrecord_folder=/home/me/Videos\nsource=a1b2\ntab=movies\ntheme=light\nvolume=0.250\n";
 
     #[test]
     fn reads_a_saved_file() {

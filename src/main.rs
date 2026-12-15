@@ -13,6 +13,7 @@ mod iptv;
 mod library;
 mod media;
 mod output;
+mod phone;
 mod settings;
 mod sync;
 mod ui;
