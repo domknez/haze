@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.17 (2026-12-15)
+
 - Night mode (N, the sound button, or Settings → Picture): loud scenes are brought
   down and quiet sound, most of all speech, up, for late or low listening; on
   AirPlay speakers too. The sound button is always there now, lit while it's on
