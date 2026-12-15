@@ -63,6 +63,7 @@ impl App {
         self.video.clear();
         let player = self.new_player(ctx, playing, start_at, self.output.clone(), self.effective_volume(), previous, true)?;
         player.set_picture_delay(self.picture_delay());
+        player.set_night(self.prefs.night);
         Some(player)
     }
 

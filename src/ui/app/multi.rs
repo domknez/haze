@@ -144,6 +144,7 @@ impl App {
         if let Some(p) = &self.session.player {
             p.set_output(self.output.clone());
             p.set_picture_delay(self.picture_delay());
+            p.set_night(self.prefs.night);
         }
         self.update_volume();
         self.marks.watched(&self.source_id(), &key);

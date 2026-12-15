@@ -127,6 +127,10 @@ impl App {
         }
         note(ui, "For a stream that's stretched or squeezed: what plays now, until the next channel (A).");
         section(ui, "Sound and picture");
+        let night = self.prefs.night;
+        if switch_row(ui, "Night mode", "Loud scenes quieter, speech clearer, for late or low listening (N)", night) {
+            acts.push(Act::Night(!night));
+        }
         self.picture_delay_row(ui, acts);
         note(
             ui,
@@ -306,6 +310,7 @@ fn keys_page(ui: &mut egui::Ui) {
                 ("← →".into(), "Back / ahead 10 seconds"),
                 ("Space".into(), "Pause"),
                 ("M".into(), "Mute"),
+                ("N".into(), "Night mode"),
                 ("[ ]".into(), "Picture earlier / later"),
                 ("R".into(), "Record / stop recording"),
                 (format!("{cmd}click"), "Watch a channel alongside (multiview)"),

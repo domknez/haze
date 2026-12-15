@@ -200,9 +200,11 @@ impl App {
             }
             _ => {}
         }
-        let info = self.session.player.as_ref().map(|pl| pl.info()).unwrap_or_default();
-        if info.audio_tracks.len() > 1 || !info.subtitle_tracks.is_empty() {
-            let r = widgets::icon_button(ui, Icon::Audio, 34.0, p.dim, "Sound and subtitles");
+        // Always there: night mode is in it, besides any tracks to pick.
+        if self.session.player.is_some() {
+            let color = if self.prefs.night { p.accent } else { p.dim };
+            let tip = if self.prefs.night { "Sound and subtitles (night mode on)" } else { "Sound and subtitles" };
+            let r = widgets::icon_button(ui, Icon::Audio, 34.0, color, tip);
             self.anchor(Popup::AudioTracks, r.rect);
             if r.clicked() {
                 acts.push(Act::Popup(Some(Popup::AudioTracks)));

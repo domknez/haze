@@ -162,6 +162,9 @@ impl App {
                 if i.consume_key(Modifiers::NONE, Key::Z) {
                     acts.push(Act::Fill(!self.prefs.fill));
                 }
+                if i.consume_key(Modifiers::NONE, Key::N) {
+                    acts.push(Act::Night(!self.prefs.night));
+                }
                 if self.multi.on() && i.consume_key(Modifiers::NONE, Key::V) {
                     acts.push(Act::Inset(!self.prefs.inset));
                 }
