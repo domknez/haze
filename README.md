@@ -91,6 +91,9 @@ Secret Service), never in the settings files.
   catches up. Changing channels lets it go
 - **Speed** (< >, or the button by the controls): films, episodes, recordings and
   archive programmes at 0.75× to 2×, voices at their own pitch
+- **Phone remote** (Settings → *Phone remote*): scan the QR code and change
+  channels, pause and set the volume from a phone on the same Wi-Fi. Only the
+  home network, and only with the key in the link
 - **Move to another computer** (Settings → Sources, *Export* / *Import*): sources,
   favourites, progress, reminders and settings in one file, without passwords
 - **Save the picture** (S): a still of what plays, as a PNG in Pictures

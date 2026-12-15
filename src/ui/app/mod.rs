@@ -10,6 +10,7 @@ mod act;
 mod input;
 mod mini;
 mod multi;
+mod phone;
 mod playback;
 mod record;
 mod refresh;
@@ -146,6 +147,8 @@ pub struct App {
     pub recordings: Plans,
     /// The programmes being recorded.
     pub taped: Vec<schedule::Taped>,
+    /// The phone remote.
+    pub phone: phone::Remote,
     /// Settings being written to a file or taken in from one.
     transfer: Load<transfer::Moved>,
     /// Held while programmes are recorded, so the computer doesn't sleep.
@@ -181,6 +184,7 @@ impl App {
             taped: Vec::new(),
             awake_recording: None,
             transfer: Load::Idle,
+            phone: phone::Remote::default(),
             resume: prefs.channel.clone(),
             browse: Browse::new(prefs.tab.as_deref().and_then(Tab::from_key).unwrap_or(Tab::Live)),
             prefs,
@@ -208,6 +212,9 @@ impl App {
         };
         if let Some(i) = active {
             app.switch_source(ctx, i, None);
+        }
+        if app.prefs.phone {
+            app.set_phone(ctx, true);
         }
         app
     }
@@ -268,6 +275,9 @@ impl App {
         self.poll_transfer(ctx);
         self.record_when_due(ctx);
         for act in self.remotes.presses(self.prefs.volume) {
+            self.apply(ctx, act);
+        }
+        for act in self.poll_phone() {
             self.apply(ctx, act);
         }
         self.announce();

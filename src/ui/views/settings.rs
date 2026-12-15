@@ -25,11 +25,13 @@ pub enum Page {
     Sources,
     Groups,
     Keys,
+    Phone,
     Updates,
 }
 
 impl Page {
-    const ALL: [Page; 7] = [Page::Appearance, Page::Picture, Page::Recording, Page::Sources, Page::Groups, Page::Keys, Page::Updates];
+    const ALL: [Page; 8] =
+        [Page::Appearance, Page::Picture, Page::Recording, Page::Sources, Page::Groups, Page::Keys, Page::Phone, Page::Updates];
 
     fn label(self) -> &'static str {
         match self {
@@ -39,6 +41,7 @@ impl Page {
             Page::Sources => "Sources",
             Page::Groups => "Hidden groups",
             Page::Keys => "Keyboard",
+            Page::Phone => "Phone remote",
             Page::Updates => "Updates",
         }
     }
@@ -90,6 +93,7 @@ impl App {
                                 Page::Sources => self.sources_page(ui, acts),
                                 Page::Groups => self.groups_page(ui, acts),
                                 Page::Keys => keys_page(ui),
+                                Page::Phone => self.phone_page(ui, acts),
                                 Page::Updates => self.updates_page(ui, acts),
                             }
                             ui.add_space(8.0);
@@ -267,6 +271,52 @@ impl App {
         }
     }
 
+    fn phone_page(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        section(ui, "Phone remote");
+        let on = self.prefs.phone;
+        if switch_row(ui, "Control haze from your phone", "Channels, pause and volume from a page on your home network", on) {
+            acts.push(Act::Phone(!on));
+        }
+        if let Some(why) = &self.phone.failed {
+            note(ui, &format!("Couldn't start: {why}"));
+            return;
+        }
+        if !on {
+            note(ui, "Turn it on, then scan the code with the phone's camera. The phone has to be on the same Wi-Fi.");
+            return;
+        }
+        let Some(link) = self.phone_link() else {
+            note(ui, "This computer isn't on a home network right now.");
+            return;
+        };
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            qr_code(ui, &link, 168.0);
+            ui.add_space(14.0);
+            ui.vertical(|ui| {
+                ui.label(egui::RichText::new("Scan with the phone's camera").font(typography::small_strong()).color(colors().text));
+                ui.add_space(4.0);
+                ui.label(egui::RichText::new(&link).font(typography::meta()).color(colors().dim));
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    if widgets::pill(ui, None, "Copy link", false).clicked() {
+                        ui.ctx().copy_text(link.clone());
+                    }
+                    if widgets::pill(ui, None, "New link", false).clicked() {
+                        acts.push(Act::NewPhoneLink);
+                    }
+                });
+            });
+        });
+        ui.add_space(8.0);
+        note(
+            ui,
+            "Only devices on your home network with this link get in. Hidden groups don't show on the phone. \
+             New link stops the old one working, for a phone that shouldn't have it any more.",
+        );
+    }
+
     fn updates_page(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         section(ui, "Version");
         let title = format!("haze {}", crate::update::CURRENT);
@@ -280,6 +330,26 @@ impl App {
         }
         if switch_row(ui, "Update automatically", "New versions download in the background and install on restart", self.updates.auto) {
             acts.push(Act::AutoUpdate(!self.updates.auto));
+        }
+    }
+}
+
+/// `text` as a QR code, `size` points wide, dark on white whatever the theme
+/// (cameras read it best so).
+fn qr_code(ui: &mut egui::Ui, text: &str, size: f32) {
+    let (r, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
+    let Ok(code) = qrcodegen::QrCode::encode_text(text, qrcodegen::QrCodeEcc::Medium) else { return };
+    let n = code.size();
+    // A quiet zone of two modules around it.
+    let module = size / (n + 4) as f32;
+    let painter = ui.painter();
+    painter.rect_filled(r, CornerRadius::same(8), egui::Color32::WHITE);
+    for y in 0..n {
+        for x in 0..n {
+            if code.get_module(x, y) {
+                let at = r.min + vec2((x + 2) as f32 * module, (y + 2) as f32 * module);
+                painter.rect_filled(Rect::from_min_size(at, vec2(module + 0.3, module + 0.3)), 0.0, egui::Color32::BLACK);
+            }
         }
     }
 }
