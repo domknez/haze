@@ -1,5 +1,6 @@
 //! Decoding sound, converting it to what the outputs take (stereo 16-bit at
-//! 44.1 kHz) and feeding the output, which sets the pace and the clock.
+//! 44.1 kHz), through night mode when it's on, and feeding the output, which sets
+//! the pace and the clock.
 
 use super::demux::Packet;
 use super::{AudioCmd, Shared, Status};
@@ -34,6 +35,8 @@ struct Feeder {
     commands: Receiver<AudioCmd>,
     /// Whether the output is paused.
     paused: bool,
+    /// Night mode's compressor (kept between pieces, so its level carries on).
+    night: super::night::Night,
     /// Keeps macOS from napping haze while sound plays.
     _awake: crate::awake::Awake,
 }
@@ -65,6 +68,7 @@ pub fn run(
         volume: settings.volume,
         commands: settings.commands,
         paused: false,
+        night: super::night::Night::new(RATE),
         _awake: crate::awake::Awake::begin(),
     };
     let mut sound = Sound::new(decoder, time_base);
@@ -130,6 +134,9 @@ impl Sound {
             let start = start.map(|t| {
                 t + frame.samples() as f64 / f64::from(frame.rate().max(1)) - (held + self.samples.len() / 2) as f64 / f64::from(RATE)
             });
+            if feeder.shared.night.load(Ordering::Relaxed) {
+                feeder.night.process(&mut self.samples);
+            }
             feeder.write(&self.samples, start);
             if feeder.shared.stopped() {
                 break;

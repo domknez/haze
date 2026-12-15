@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Night mode (N, the sound button, or Settings → Picture): loud scenes are brought
+  down and quiet sound, most of all speech, up, for late or low listening; on
+  AirPlay speakers too. The sound button is always there now, lit while it's on
+
 ## 0.1.16 (2026-12-10)
 
 - Multiview picture in picture: the channel in focus fills the window and the

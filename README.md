@@ -89,6 +89,8 @@ Secret Service), never in the settings files.
   go back and forth 10 seconds, and a click on the programme's bar goes back to that
   moment. How far behind live it plays shows by the title; *Go live* (or End)
   catches up. Changing channels lets it go
+- **Night mode** (N, or the sound button): loud scenes come down and speech comes
+  up, so nothing startles at a volume where voices are still clear
 - **Sleep timer** (the moon by the volume): playing stops in 15 minutes to an hour
   and a half, or when the programme on ends, the sound fading out first
 - **Multiview:** up to four live channels at once (the button on a channel in the

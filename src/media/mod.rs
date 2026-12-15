@@ -13,6 +13,7 @@ mod demux;
 pub mod frame;
 mod hwaccel;
 mod manifest;
+mod night;
 mod record;
 mod shift;
 pub mod subtitle;
@@ -145,6 +146,8 @@ pub struct Shared {
     /// How much later than the output's own account the picture shows, in
     /// milliseconds: for speakers that take longer than they say.
     picture_delay_ms: AtomicI32,
+    /// Night mode: loud sound brought down, quiet sound up.
+    night: AtomicBool,
     /// Where to carry on after a pause the output didn't keep its audio through.
     resume_at: Mutex<Option<f64>>,
     /// A problem worth telling about that didn't stop playback (e.g. the speaker
@@ -254,6 +257,7 @@ impl Player {
             epoch: AtomicU64::new(0),
             finishing: AtomicU8::new(0),
             picture_delay_ms: AtomicI32::new(0),
+            night: AtomicBool::new(false),
             resume_at: Mutex::new(None),
             notice: Mutex::new(None),
             cues: Mutex::default(),
@@ -317,6 +321,11 @@ impl Player {
     /// its sound is heard.
     pub fn set_picture_delay(&self, ms: i32) {
         self.shared.picture_delay_ms.store(ms, Ordering::Relaxed);
+    }
+
+    /// Night mode: loud sound brought down, quiet sound (speech) up.
+    pub fn set_night(&self, on: bool) {
+        self.shared.night.store(on, Ordering::Relaxed);
     }
 
     pub fn set_volume(&self, volume: f32) {

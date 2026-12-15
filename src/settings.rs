@@ -91,6 +91,8 @@ pub struct Prefs {
     /// Multiview shows the channel in focus big, the others small in its corner,
     /// rather than all side by side.
     pub inset: bool,
+    /// Night mode: loud sound brought down, quiet sound (speech) up.
+    pub night: bool,
     /// The settings file changes are saved to; None keeps them in memory.
     file: Option<PathBuf>,
 }
@@ -125,6 +127,7 @@ impl Prefs {
             fill: get("picture") == Some("fill"),
             record_folder: get("record_folder").map(str::to_string),
             inset: get("multiview") == Some("inset"),
+            night: get("night") == Some("true"),
             file: None,
         }
     }
@@ -144,7 +147,7 @@ impl Prefs {
         }
     }
 
-    fn values(&self) -> [(&'static str, String); 14] {
+    fn values(&self) -> [(&'static str, String); 15] {
         let delays: serde_json::Map<String, serde_json::Value> =
             self.picture_delays.iter().map(|(k, v)| (k.clone(), (*v).into())).collect();
         [
@@ -162,6 +165,7 @@ impl Prefs {
             ("picture", if self.fill { "fill" } else { "whole" }.into()),
             ("record_folder", self.record_folder.clone().unwrap_or_default()),
             ("multiview", if self.inset { "inset" } else { "side" }.into()),
+            ("night", if self.night { "true" } else { "false" }.into()),
         ]
     }
 }
@@ -186,7 +190,7 @@ fn merge(text: &str, changes: &[(&str, String)]) -> String {
 mod tests {
     use super::*;
 
-    const SAVED: &str = "auto_update=false\nchannel=42\ngroup=Sports\nmultiview=inset\nmuted=true\noutput=Kitchen\npicture=fill\npicture_delays={\"Kitchen\":250}\npin=ab12\nrecord_folder=/home/me/Videos\nsource=a1b2\ntab=movies\ntheme=light\nvolume=0.250\n";
+    const SAVED: &str = "auto_update=false\nchannel=42\ngroup=Sports\nmultiview=inset\nmuted=true\nnight=true\noutput=Kitchen\npicture=fill\npicture_delays={\"Kitchen\":250}\npin=ab12\nrecord_folder=/home/me/Videos\nsource=a1b2\ntab=movies\ntheme=light\nvolume=0.250\n";
 
     #[test]
     fn reads_a_saved_file() {
@@ -195,14 +199,14 @@ mod tests {
         assert_eq!((p.source.as_deref(), p.channel.as_deref(), p.output.as_deref()), (Some("a1b2"), Some("42"), Some("Kitchen")));
         assert_eq!((p.volume, p.muted, p.auto_update, p.fill), (0.25, true, false, true));
         assert_eq!(p.record_folder.as_deref(), Some("/home/me/Videos"));
-        assert!(p.inset);
+        assert!(p.inset && p.night);
     }
 
     #[test]
     fn missing_or_odd_values_get_defaults() {
         let p = Prefs::parse("theme=blue\nvolume=7\noutput=\n");
         assert_eq!(p.theme, Appearance::System);
-        assert_eq!((p.output, p.volume, p.muted, p.auto_update, p.fill, p.inset), (None, 1.0, false, true, false, false));
+        assert_eq!((p.output, p.volume, p.muted, p.auto_update, p.fill, p.inset, p.night), (None, 1.0, false, true, false, false, false));
         assert!(p.picture_delays.is_empty());
     }
 

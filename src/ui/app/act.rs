@@ -99,6 +99,8 @@ pub enum Act {
     ToggleMini,
     /// Fill the window with the picture (its edges cut), or show it whole.
     Fill(bool),
+    /// Night mode on or off: loud sound down, speech up.
+    Night(bool),
     /// Multiview: the channel in focus big and the others small in its corner, or
     /// all side by side.
     Inset(bool),
@@ -200,6 +202,13 @@ impl App {
             Act::Fill(fill) => {
                 self.prefs.update(|p| p.fill = fill);
                 self.show_toast(if fill { "Picture fills the window" } else { "Whole picture" });
+            }
+            Act::Night(on) => {
+                self.prefs.update(|p| p.night = on);
+                if let Some(p) = &self.session.player {
+                    p.set_night(on);
+                }
+                self.show_toast(if on { "Night mode: loud scenes quieter, speech clearer" } else { "Night mode off" });
             }
             Act::Inset(inset) => {
                 self.set_inset(inset);

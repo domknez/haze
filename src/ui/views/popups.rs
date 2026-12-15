@@ -193,7 +193,13 @@ impl App {
     fn tracks_menu(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let Some(player) = &self.session.player else { return };
         let info = player.info();
+        heading(ui, "Sound");
+        let night = self.prefs.night;
+        if menu_row(ui, Icon::Volume, "Night mode", Some("Loud scenes quieter, speech clearer (N)"), night).clicked() {
+            acts.push(Act::Night(!night));
+        }
         if info.audio_tracks.len() > 1 {
+            ui.add_space(6.0);
             heading(ui, "Audio");
             for (i, t) in info.audio_tracks.iter().enumerate() {
                 if menu_row(ui, Icon::Audio, &t.label, None, info.audio_track == Some(i)).clicked() {
@@ -202,9 +208,7 @@ impl App {
             }
         }
         if !info.subtitle_tracks.is_empty() {
-            if info.audio_tracks.len() > 1 {
-                ui.add_space(6.0);
-            }
+            ui.add_space(6.0);
             heading(ui, "Subtitles");
             if menu_row(ui, Icon::Close, "Off", None, info.subtitle_track.is_none()).clicked() {
                 acts.push(Act::SubtitleTrack(None));
