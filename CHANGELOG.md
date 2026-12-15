@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.18 (2026-12-15)
+
 - Save the picture (S, or the camera by the mini player's button): what shows now
   goes into Pictures as a PNG named after the channel and the time, at the shape
   it shows in
