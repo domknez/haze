@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.20 (2026-12-15)
+
 - Move to another computer (Settings → Sources): Export writes the sources,
   favourites, what was watched, reminders and settings to one file, Import takes
   such a file in, adding to what's there. No passwords in it: Xtream logins ask
