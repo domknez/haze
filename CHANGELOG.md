@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.21 (2026-12-15)
+
 - Phone remote (Settings → Phone remote): haze serves a small page on the home
   network, opened by scanning a QR code, for changing channels (with search and
   favourites), pausing, seeking, going live, the volume and mute. Only devices on
