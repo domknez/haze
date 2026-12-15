@@ -16,6 +16,7 @@ mod refresh;
 mod remind;
 mod schedule;
 mod sleep;
+mod snapshot;
 mod sources;
 
 pub use super::browse::Tab;
