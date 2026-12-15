@@ -174,11 +174,11 @@ fn read(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap_or_default()
 }
 
-fn entries(text: &str) -> BTreeMap<String, String> {
+pub(crate) fn entries(text: &str) -> BTreeMap<String, String> {
     text.lines().filter_map(|l| l.split_once('=')).map(|(k, v)| (k.trim().to_string(), v.trim().to_string())).collect()
 }
 
-fn merge(text: &str, changes: &[(&str, String)]) -> String {
+pub(crate) fn merge(text: &str, changes: &[(&str, String)]) -> String {
     let mut all = entries(text);
     for (k, v) in changes {
         all.insert(k.to_string(), v.clone());

@@ -94,10 +94,12 @@ mod tests {
     #[test]
     fn runs_at_the_speed_played() {
         let c = Clock::default();
+        let start = std::time::Instant::now();
         c.set(0.0);
         c.set_speed(2.0);
         std::thread::sleep(Duration::from_millis(50));
-        let t = c.now().unwrap();
-        assert!(t > 0.095 && t < 0.2, "{t}");
+        let (t, elapsed) = (c.now().unwrap(), start.elapsed().as_secs_f64());
+        // Twice the time passed, however long the sleep took on a busy machine.
+        assert!(t > elapsed * 1.9 && t <= elapsed * 2.0 + 1e-3, "{t} after {elapsed}");
     }
 }

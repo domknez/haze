@@ -18,6 +18,7 @@ mod schedule;
 mod sleep;
 mod snapshot;
 mod sources;
+mod transfer;
 
 pub use super::browse::Tab;
 pub use super::session::Playing;
@@ -145,6 +146,8 @@ pub struct App {
     pub recordings: Plans,
     /// The programmes being recorded.
     pub taped: Vec<schedule::Taped>,
+    /// Settings being written to a file or taken in from one.
+    transfer: Load<transfer::Moved>,
     /// Held while programmes are recorded, so the computer doesn't sleep.
     awake_recording: Option<crate::awake::Awake>,
 }
@@ -177,6 +180,7 @@ impl App {
             recordings: Plans::recordings(time::now()),
             taped: Vec::new(),
             awake_recording: None,
+            transfer: Load::Idle,
             resume: prefs.channel.clone(),
             browse: Browse::new(prefs.tab.as_deref().and_then(Tab::from_key).unwrap_or(Tab::Live)),
             prefs,
@@ -261,6 +265,7 @@ impl App {
         self.sleep_when_due(ctx);
         self.remind_when_due(ctx);
         self.poll_recording();
+        self.poll_transfer(ctx);
         self.record_when_due(ctx);
         for act in self.remotes.presses(self.prefs.volume) {
             self.apply(ctx, act);

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Move to another computer (Settings → Sources): Export writes the sources,
+  favourites, what was watched, reminders and settings to one file, Import takes
+  such a file in, adding to what's there. No passwords in it: Xtream logins ask
+  for theirs again
+
 ## 0.1.19 (2026-12-15)
 
 - Speed for films, episodes, recordings and archive programmes: 0.75× to 2×, from
