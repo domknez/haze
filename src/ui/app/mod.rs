@@ -23,6 +23,7 @@ pub use super::browse::Tab;
 pub use super::session::Playing;
 pub use act::{Act, Popup};
 pub use multi::layout as multi_layout;
+pub use playback::{SPEEDS, speed_label};
 pub use refresh::ago;
 pub use sleep::{Timer, left as sleep_left};
 
@@ -126,6 +127,8 @@ pub struct App {
     pub guide_search: crate::ui::views::GuideSearch,
     pub multi: multi::Multi,
     pub sleep: sleep::Sleep,
+    /// How fast films, episodes and recordings play (1 = as recorded).
+    pub speed: f64,
     /// Programmes to be reminded of.
     pub reminders: Plans,
     /// Reminders whose time came, shown until answered or the programme ends.
@@ -164,6 +167,7 @@ impl App {
             guide_search: Default::default(),
             multi: multi::Multi::default(),
             sleep: sleep::Sleep::default(),
+            speed: 1.0,
             reminders: Plans::reminders(time::now()),
             reminding: Vec::new(),
             settings_page: Default::default(),

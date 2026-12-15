@@ -16,6 +16,8 @@ pub enum Popup {
     Sources,
     AudioTracks,
     Sleep,
+    /// How fast it plays.
+    Speed,
     /// The reminders set, from the guide.
     Reminders,
     /// The programmes to be recorded, and those being recorded.
@@ -99,6 +101,8 @@ pub enum Act {
     ToggleMini,
     /// Fill the window with the picture (its edges cut), or show it whole.
     Fill(bool),
+    /// Play films, episodes and recordings this many times as fast.
+    Speed(f64),
     /// Save the picture showing now as a PNG.
     SavePicture,
     /// Night mode on or off: loud sound down, speech up.
@@ -206,6 +210,7 @@ impl App {
                 self.show_toast(if fill { "Picture fills the window" } else { "Whole picture" });
             }
             Act::SavePicture => self.save_picture(),
+            Act::Speed(speed) => self.set_speed(speed),
             Act::Night(on) => {
                 self.prefs.update(|p| p.night = on);
                 if let Some(p) = &self.session.player {

@@ -1,6 +1,6 @@
 //! The playback clock: which moment of the stream is being heard right now. Audio
 //! drives it (the speaker can't be told to wait, the picture can); without audio
-//! the wall clock does.
+//! the wall clock does, at the speed played.
 
 use crate::sync::Lock;
 use std::sync::Mutex;
@@ -9,19 +9,41 @@ use std::time::Instant;
 #[derive(Default)]
 pub struct Clock(Mutex<State>);
 
-#[derive(Default, Clone, Copy)]
+#[derive(Clone, Copy)]
 struct State {
     /// Stream time (seconds) heard at `at`; none before the first sample.
     base: Option<(f64, Instant)>,
     paused: bool,
+    /// Seconds of the stream a second plays.
+    speed: f64,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        State { base: None, paused: false, speed: 1.0 }
+    }
+}
+
+impl State {
+    fn now(&self) -> Option<f64> {
+        let (t, at) = self.base?;
+        Some(if self.paused { t } else { t + at.elapsed().as_secs_f64() * self.speed })
+    }
 }
 
 impl Clock {
     /// Stream time now, if the clock has started.
     pub fn now(&self) -> Option<f64> {
-        let s = *self.0.locked();
-        let (t, at) = s.base?;
-        Some(if s.paused { t } else { t + at.elapsed().as_secs_f64() })
+        self.0.locked().now()
+    }
+
+    /// Play `speed` seconds of the stream a second from now on.
+    pub fn set_speed(&self, speed: f64) {
+        let mut s = self.0.locked();
+        if let Some(now) = s.now() {
+            s.base = Some((now, Instant::now()));
+        }
+        s.speed = speed;
     }
 
     /// Stream time `t` is being heard now.
@@ -36,8 +58,7 @@ impl Clock {
             return;
         }
         // Freeze at (or restart from) the current moment.
-        if let Some((t, at)) = s.base {
-            let now = if s.paused { t } else { t + at.elapsed().as_secs_f64() };
+        if let Some(now) = s.now() {
             s.base = Some((now, Instant::now()));
         }
         s.paused = paused;
@@ -68,5 +89,15 @@ mod tests {
         assert_eq!(c.now().unwrap(), frozen);
         c.set_paused(false);
         assert!(c.now().unwrap() - frozen < 0.01);
+    }
+
+    #[test]
+    fn runs_at_the_speed_played() {
+        let c = Clock::default();
+        c.set(0.0);
+        c.set_speed(2.0);
+        std::thread::sleep(Duration::from_millis(50));
+        let t = c.now().unwrap();
+        assert!(t > 0.095 && t < 0.2, "{t}");
     }
 }

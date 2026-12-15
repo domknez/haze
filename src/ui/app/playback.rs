@@ -64,6 +64,7 @@ impl App {
         let player = self.new_player(ctx, playing, start_at, self.output.clone(), self.effective_volume(), previous, true)?;
         player.set_picture_delay(self.picture_delay());
         player.set_night(self.prefs.night);
+        player.set_speed(self.speed);
         Some(player)
     }
 
@@ -241,6 +242,31 @@ impl App {
 
     /// How far behind live the live channel playing is, in seconds, once that's
     /// worth telling (paused, or gone back in it).
+    /// Whether what plays can play faster or slower: a film, an episode, a
+    /// recording or a programme from the archive, not a live channel.
+    pub fn can_change_speed(&self) -> bool {
+        self.session.player.as_ref().is_some_and(|p| !p.live())
+    }
+
+    /// Play films, episodes and recordings `speed` times as fast, this one and those
+    /// after it.
+    pub(super) fn set_speed(&mut self, speed: f64) {
+        if !self.can_change_speed() {
+            return self.show_toast("A live channel plays at its own speed");
+        }
+        self.speed = speed.clamp(SPEEDS[0], SPEEDS[SPEEDS.len() - 1]);
+        if let Some(p) = &self.session.player {
+            p.set_speed(self.speed);
+        }
+        self.show_toast(&format!("Speed {}", speed_label(self.speed)));
+    }
+
+    /// The speed one step up (`up`) or down from what plays now.
+    pub fn speed_step(&self, up: bool) -> f64 {
+        let next = if up { SPEEDS.iter().find(|&&s| s > self.speed + 1e-3) } else { SPEEDS.iter().rev().find(|&&s| s < self.speed - 1e-3) };
+        next.copied().unwrap_or(self.speed)
+    }
+
     pub fn behind_live(&self) -> Option<f64> {
         let behind = self.session.player.as_ref().filter(|_| self.session.live())?.behind()?;
         (behind >= BEHIND).then_some(behind)
@@ -410,5 +436,24 @@ impl App {
             Ok(_) => self.show_toast("That file has no subtitles in it"),
             Err(e) => self.show_toast(&format!("Couldn't read the subtitles: {e}")),
         }
+    }
+}
+
+/// The speeds to pick from.
+pub const SPEEDS: [f64; 6] = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+
+/// `1.5×`, `1×`.
+pub fn speed_label(speed: f64) -> String {
+    let text = format!("{speed:.2}");
+    format!("{}×", text.trim_end_matches('0').trim_end_matches('.'))
+}
+
+#[cfg(test)]
+mod speed_tests {
+    use super::*;
+
+    #[test]
+    fn labels_speeds() {
+        assert_eq!(SPEEDS.map(speed_label), ["0.75×", "1×", "1.25×", "1.5×", "1.75×", "2×"]);
     }
 }

@@ -309,6 +309,7 @@ fn keys_page(ui: &mut egui::Ui) {
                 ("↑ ↓".into(), "Previous / next channel"),
                 ("← →".into(), "Back / ahead 10 seconds"),
                 ("Space".into(), "Pause"),
+                ("< >".into(), "Slower / faster (films, episodes, recordings)"),
                 ("M".into(), "Mute"),
                 ("N".into(), "Night mode"),
                 ("[ ]".into(), "Picture earlier / later"),
