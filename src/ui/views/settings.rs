@@ -1,5 +1,5 @@
 //! The Settings window: its sections down the left (Appearance, Picture, Sources,
-//! Hidden groups, Keyboard, Updates), the one picked on the right. ⌘, (Ctrl+,
+//! Hidden groups, Keyboard, Phone remote, About), the one picked on the right. ⌘, (Ctrl+,
 //! elsewhere) or the gear opens it; Esc, ×, or a click beside it closes it.
 
 use crate::settings::Appearance;
@@ -14,6 +14,13 @@ const WIDTH: f32 = 680.0;
 /// The column of sections.
 const NAV: f32 = 168.0;
 const HEIGHT: f32 = 460.0;
+/// The repository: source code, release notes, issues, the license.
+const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
+const WEBSITE: &str = "https://knez.dev";
+/// Where haze can be supported (a tip, never asked for).
+const SUPPORT: &str = "https://ko-fi.com/domknez";
+/// What haze is, under its name in About.
+const TAGLINE: &str = "A free and open source, lightweight IPTV player for M3U playlists and Xtream Codes logins.";
 
 /// A section of the settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -26,12 +33,12 @@ pub enum Page {
     Groups,
     Keys,
     Phone,
-    Updates,
+    About,
 }
 
 impl Page {
     const ALL: [Page; 8] =
-        [Page::Appearance, Page::Picture, Page::Recording, Page::Sources, Page::Groups, Page::Keys, Page::Phone, Page::Updates];
+        [Page::Appearance, Page::Picture, Page::Recording, Page::Sources, Page::Groups, Page::Keys, Page::Phone, Page::About];
 
     fn label(self) -> &'static str {
         match self {
@@ -42,7 +49,7 @@ impl Page {
             Page::Groups => "Hidden groups",
             Page::Keys => "Keyboard",
             Page::Phone => "Phone remote",
-            Page::Updates => "Updates",
+            Page::About => "About",
         }
     }
 }
@@ -94,7 +101,7 @@ impl App {
                                 Page::Groups => self.groups_page(ui, acts),
                                 Page::Keys => keys_page(ui),
                                 Page::Phone => self.phone_page(ui, acts),
-                                Page::Updates => self.updates_page(ui, acts),
+                                Page::About => self.about_page(ui, acts),
                             }
                             ui.add_space(8.0);
                         });
@@ -317,20 +324,66 @@ impl App {
         );
     }
 
-    fn updates_page(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        section(ui, "Version");
-        let title = format!("haze {}", crate::update::CURRENT);
-        let (label, strong) = match self.updates.offer() {
-            Some((_, true)) => ("Restart", true),
-            Some(_) => ("Download", true),
-            None => ("Check now", false),
-        };
-        if button_row(ui, &title, &self.updates.status(), label, strong) {
-            acts.push(if strong { Act::InstallUpdate } else { Act::CheckForUpdates });
-        }
-        if switch_row(ui, "Update automatically", "New versions download in the background and install on restart", self.updates.auto) {
-            acts.push(Act::AutoUpdate(!self.updates.auto));
-        }
+    /// Who haze is (logo, version, what it is), updates, support, links and the log.
+    fn about_page(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        let p = colors();
+        let version = crate::update::CURRENT;
+        ui.add_space(14.0);
+        card(ui, |ui| {
+            ui.vertical_centered(|ui| {
+                ui.add_space(16.0);
+                ui.add(egui::Image::from_texture((self.logo.id(), vec2(64.0, 64.0))));
+                ui.add_space(8.0);
+                let (r, _) = ui.allocate_exact_size(vec2(140.0, 34.0), Sense::hover());
+                let word = ui.painter().layout_no_wrap("haze".into(), typography::about_wordmark(), p.text);
+                let under = ui.painter().layout_no_wrap("_".into(), typography::about_wordmark(), p.accent);
+                let left = r.center().x - (word.size().x + under.size().x) / 2.0;
+                let top = r.center().y - word.size().y / 2.0;
+                let w = word.size().x;
+                ui.painter().galley(pos2(left, top), word, p.text);
+                ui.painter().galley(pos2(left + w, top), under, p.accent);
+                ui.add_space(4.0);
+                version_pill(ui, &format!("Version {version}"));
+                ui.add_space(10.0);
+                ui.add(egui::Label::new(egui::RichText::new(TAGLINE).font(typography::secondary()).color(p.dim)).wrap());
+                ui.add_space(16.0);
+            });
+        });
+        section(ui, "Updates");
+        card(ui, |ui| {
+            let title = format!("haze {version}");
+            let (label, strong) = match self.updates.offer() {
+                Some((_, true)) => ("Restart", true),
+                Some(_) => ("Download", true),
+                None => ("Check now", false),
+            };
+            if button_row(ui, &title, &self.updates.status(), label, strong) {
+                acts.push(if strong { Act::InstallUpdate } else { Act::CheckForUpdates });
+            }
+            let detail = "New versions download in the background and install on restart";
+            if switch_row(ui, "Update automatically", detail, self.updates.auto) {
+                acts.push(Act::AutoUpdate(!self.updates.auto));
+            }
+        });
+        section(ui, "Support");
+        card(ui, |ui| {
+            link_row(ui, Icon::Heart, "Support haze", "Ko-fi · a coffee keeps it going", SUPPORT);
+        });
+        section(ui, "Links");
+        card(ui, |ui| {
+            link_row(ui, Icon::Globe, "Website", "knez.dev", WEBSITE);
+            link_row(ui, Icon::Code, "Source code", REPOSITORY.trim_start_matches("https://"), REPOSITORY);
+            let notes = format!("{REPOSITORY}/releases/tag/v{version}");
+            link_row(ui, Icon::Note, "What's new", &format!("haze {version}"), &notes);
+            link_row(ui, Icon::Edit, "Report a problem", "GitHub issues · the log file helps", &format!("{REPOSITORY}/issues"));
+            link_row(ui, Icon::Document, "License", "MIT · free to use, change and share", &format!("{REPOSITORY}/blob/main/LICENSE"));
+        });
+        section(ui, "Help");
+        card(ui, |ui| {
+            if button_row(ui, "Log file", "What happened with playback, sources and AirPlay", "Show", false) {
+                acts.push(Act::RevealLog);
+            }
+        });
     }
 }
 
@@ -516,6 +569,64 @@ fn button_row(ui: &mut egui::Ui, title: &str, detail: &str, label: &str, strong:
     ui.painter().rect_filled(button, CornerRadius::same(metrics::CONTROL_RADIUS), fill);
     ui.painter().galley(button.center() - galley.size() / 2.0, galley, fg);
     resp.clicked()
+}
+
+/// A group of rows on a raised panel.
+fn card(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    egui::Frame::new().fill(colors().hl).corner_radius(CornerRadius::same(metrics::PANEL_RADIUS)).inner_margin(egui::Margin::same(4)).show(
+        ui,
+        |ui| {
+            ui.set_width(ui.available_width());
+            add(ui);
+        },
+    );
+}
+
+/// "Version 0.1.21" in a pill, centred.
+fn version_pill(ui: &mut egui::Ui, text: &str) {
+    let p = colors();
+    let galley = ui.painter().layout_no_wrap(text.to_string(), typography::meta(), p.dim);
+    let (r, _) = ui.allocate_exact_size(galley.size() + vec2(20.0, 8.0), Sense::hover());
+    ui.painter().rect(r, CornerRadius::same(u8::MAX), p.hl_strong, Stroke::new(1.0, p.line), egui::StrokeKind::Inside);
+    ui.painter().galley(r.center() - galley.size() / 2.0, galley, p.dim);
+}
+
+/// A row that opens `url` in the browser: an icon, its name, where it leads.
+fn link_row(ui: &mut egui::Ui, icon: Icon, title: &str, shown: &str, url: &str) {
+    let p = colors();
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
+    let resp = resp.on_hover_text(url).on_hover_cursor(egui::CursorIcon::PointingHand);
+    let painter = ui.painter();
+    if resp.hovered() {
+        painter.rect_filled(r, CornerRadius::same(metrics::CONTROL_RADIUS), p.hl_strong);
+    }
+    icons::paint(painter, Rect::from_center_size(pos2(r.left() + 20.0, r.center().y), vec2(15.0, 15.0)), icon, p.dim);
+    let t = widgets::ellipsize(ui, title, typography::small_strong(), p.text, 170.0);
+    painter.galley(pos2(r.left() + 40.0, r.center().y - t.size().y / 2.0), t, p.text);
+    let arrow = Rect::from_center_size(pos2(r.right() - 18.0, r.center().y), vec2(12.0, 12.0));
+    icons::paint(painter, arrow, Icon::External, if resp.hovered() { p.text } else { p.faint });
+    let galley = painter.layout_no_wrap(shown.to_string(), typography::meta(), p.faint);
+    if galley.size().x <= r.width() - 40.0 - 180.0 - 30.0 {
+        painter.galley(pos2(arrow.left() - 8.0 - galley.size().x, r.center().y - galley.size().y / 2.0), galley, p.faint);
+    }
+    if resp.clicked() {
+        ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+    }
+}
+
+/// Show the log file in the file manager (its folder on Linux).
+pub fn reveal_log() {
+    let Some(path) = crate::log::file_path() else { return };
+    let opened = if cfg!(target_os = "macos") {
+        std::process::Command::new("open").arg("-R").arg(&path).spawn()
+    } else if cfg!(windows) {
+        std::process::Command::new("explorer").arg(format!("/select,{}", path.display())).spawn()
+    } else {
+        std::process::Command::new("xdg-open").arg(path.parent().unwrap_or(&path)).spawn()
+    };
+    if let Err(e) = opened {
+        crate::log_warn!("could not show {}: {e}", path.display());
+    }
 }
 
 /// A small icon button at `r`; `danger` reddens it on hover.

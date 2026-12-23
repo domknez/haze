@@ -24,3 +24,6 @@ against Ubuntu 24.04's (ffmpeg 6.1), plus ALSA and D-Bus (on Debian/Ubuntu:
 libdbus-1-3`). On other distributions build it from source (see the README). For a
 menu entry, copy `haze` to `~/.local/bin`, `haze.desktop` to
 `~/.local/share/applications` and `haze.png` to `~/.local/share/icons`.
+
+haze is free, with no ads and no tracking. If you'd like to support it:
+[Ko-fi](https://ko-fi.com/domknez).

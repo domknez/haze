@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Settings → *About* (was *Updates*) shows haze's logo and version, updates, and
+  links to the website, the source code, this version's release notes, issues and
+  the license, and the log file
+- *Support haze* in Settings → *About* and the README: a tip on Ko-fi, if you like
+- *Download*, for an update haze can't install itself, opens the release page;
+  it did nothing before
+
 ## 0.1.21 (2026-12-15)
 
 - Phone remote (Settings → Phone remote): haze serves a small page on the home

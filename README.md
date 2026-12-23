@@ -9,6 +9,7 @@ The controls float over the picture like haze over a screen, fading away while y
 watch.
 
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
+[![Ko-fi](https://img.shields.io/badge/support-Ko--fi-ff5e5b.svg)](https://ko-fi.com/domknez)
 ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg)
 
 ![haze playing a channel, with the channel list and the guide over the picture](assets/screenshots/live-dark.png)
@@ -94,6 +95,9 @@ Secret Service), never in the settings files.
 - **Phone remote** (Settings → *Phone remote*): scan the QR code and change
   channels, pause and set the volume from a phone on the same Wi-Fi. Only the
   home network, and only with the key in the link
+- **About** (Settings → *About*): haze's version, updates, *Support haze* (Ko-fi),
+  links to the website, the source code, this version's release notes, issues and
+  the license, and the log file
 - **Move to another computer** (Settings → Sources, *Export* / *Import*): sources,
   favourites, progress, reminders and settings in one file, without passwords
 - **Save the picture** (S): a still of what plays, as a PNG in Pictures
@@ -166,7 +170,7 @@ It only talks to
 - the sources you add (playlists, Xtream panels, guides, channel logos) and the
   AirPlay speakers you pick;
 - GitHub, for the Free TV lists when you browse them, and to look for a new release
-  (Settings → Updates: with *Update automatically* off it only asks when you press
+  (Settings → About: with *Update automatically* off it only asks when you press
   *Check now*).
 
 Your settings, sources and recordings stay on your computer; Xtream passwords are kept
@@ -178,7 +182,7 @@ Downloads for macOS (Apple Silicon and Intel, ffmpeg built in), Windows and Linu
 on the [releases page](https://github.com/domknez/haze/releases).
 
 Later versions install themselves: haze looks for one every few hours (Settings ›
-Updates), downloads and verifies it in the background, then offers *Restart to update*
+About), downloads and verifies it in the background, then offers *Restart to update*
 in the top bar; an update left waiting installs when haze quits. On Windows and Linux
 that needs haze's folder to be writable by you (e.g. `~/.local/bin`); otherwise the
 button opens the download page.
@@ -243,6 +247,12 @@ src/
   and how it plays, with its subtitles if it has any (`HAZE_LOG=trace` adds ffmpeg's
   own messages);
   `HAZE_NO_HWACCEL=1` decodes in software.
+
+## Support
+
+haze is free and stays free, with no ads and no tracking. If it makes your evenings
+better, you can buy me a coffee on [Ko-fi](https://ko-fi.com/domknez): it buys time for
+new features and fixes. Never expected, always appreciated.
 
 ## License
 

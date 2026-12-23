@@ -121,6 +121,10 @@ pub mod typography {
     pub fn wordmark() -> FontId {
         FontId::new(17.0, extrabold())
     }
+    /// haze's name under its logo in Settings → About.
+    pub fn about_wordmark() -> FontId {
+        FontId::new(28.0, extrabold())
+    }
     /// The programme on now, in the bottom panel.
     pub fn now_title() -> FontId {
         FontId::new(22.0, extrabold())

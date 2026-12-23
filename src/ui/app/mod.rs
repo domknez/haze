@@ -104,6 +104,8 @@ pub struct App {
     /// The subtitle pictures shown, uploaded.
     pub subtitle_pictures: Vec<(std::sync::Arc<crate::media::subtitle::Picture>, egui::TextureHandle)>,
     pub logos: Logos,
+    /// haze's own logo, for Settings → About.
+    pub logo: egui::TextureHandle,
     pub discovery: Option<Discovery>,
     pub output: Output,
     pub browse: Browse,
@@ -199,6 +201,7 @@ impl App {
             video: Video::new(),
             subtitle_pictures: Vec::new(),
             logos: Logos::new(ctx),
+            logo: crate::icon::logo_texture(ctx),
             discovery,
             output: Output::Local,
             panels: Panels::default(),
