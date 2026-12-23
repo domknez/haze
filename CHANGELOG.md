@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.22 (2026-12-23)
+
 - Settings → *About* (was *Updates*) shows haze's logo and version, updates, and
   links to the website, the source code, this version's release notes, issues and
   the license, and the log file
