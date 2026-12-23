@@ -141,6 +141,8 @@ pub enum Act {
     Seek(f64),
     AutoUpdate(bool),
     CheckForUpdates,
+    /// Show the log file in the file manager.
+    RevealLog,
     /// The top bar's update button: install and restart, or open the download page.
     InstallUpdate,
 }
@@ -253,6 +255,7 @@ impl App {
                 self.prefs.update(|p| p.auto_update = on);
             }
             Act::CheckForUpdates => self.updates.check_now(ctx),
+            Act::RevealLog => crate::ui::views::reveal_log(),
             Act::InstallUpdate => self.install_update(ctx),
         }
     }

@@ -65,6 +65,16 @@ pub enum Icon {
     Bell,
     /// A globe: free channels from around the world.
     Globe,
+    /// A heart: supporting haze.
+    Heart,
+    /// Angle brackets: the source code.
+    Code,
+    /// A page of lines: the license.
+    Document,
+    /// A note with lines: release notes.
+    Note,
+    /// A box with an arrow leaving it: opens in the browser.
+    External,
     /// A dot: record.
     Record,
     /// A square: stop recording.
@@ -364,6 +374,43 @@ pub fn paint(painter: &Painter, r: Rect, icon: Icon, color: Color32) {
             painter.add(Shape::closed_line(vec![p(r, 0.2, 0.1), p(r, 0.6, 0.1), p(r, 0.8, 0.3), p(r, 0.8, 0.9), p(r, 0.2, 0.9)], s));
             line(p(r, 0.34, 0.5), p(r, 0.66, 0.5));
             line(p(r, 0.34, 0.68), p(r, 0.66, 0.68));
+        }
+        Icon::Heart => {
+            let rr = w * 0.2;
+            painter.circle_filled(p(r, 0.33, 0.38), rr, color);
+            painter.circle_filled(p(r, 0.67, 0.38), rr, color);
+            poly(vec![p(r, 0.15, 0.46), p(r, 0.85, 0.46), p(r, 0.5, 0.86)]);
+        }
+        Icon::Code => {
+            line(p(r, 0.34, 0.28), p(r, 0.12, 0.5));
+            line(p(r, 0.12, 0.5), p(r, 0.34, 0.72));
+            line(p(r, 0.66, 0.28), p(r, 0.88, 0.5));
+            line(p(r, 0.88, 0.5), p(r, 0.66, 0.72));
+            line(p(r, 0.56, 0.2), p(r, 0.44, 0.8));
+        }
+        Icon::Document => {
+            let outline = vec![p(r, 0.24, 0.1), p(r, 0.6, 0.1), p(r, 0.78, 0.28), p(r, 0.78, 0.9), p(r, 0.24, 0.9), p(r, 0.24, 0.1)];
+            painter.add(Shape::line(outline, stroke));
+            for y in [0.46, 0.6, 0.74] {
+                line(p(r, 0.36, y), p(r, 0.66, y));
+            }
+        }
+        Icon::Note => {
+            let s = Stroke::new(stroke.width * 0.9, color);
+            painter.add(Shape::closed_line(vec![p(r, 0.18, 0.16), p(r, 0.82, 0.16), p(r, 0.82, 0.84), p(r, 0.18, 0.84)], s));
+            for (y, end) in [(0.36, 0.68), (0.5, 0.68), (0.64, 0.54)] {
+                line(p(r, 0.32, y), p(r, end, y));
+            }
+        }
+        Icon::External => {
+            // The box, open at the top right where the arrow leaves it.
+            line(p(r, 0.46, 0.2), p(r, 0.2, 0.2));
+            line(p(r, 0.2, 0.2), p(r, 0.2, 0.8));
+            line(p(r, 0.2, 0.8), p(r, 0.8, 0.8));
+            line(p(r, 0.8, 0.8), p(r, 0.8, 0.54));
+            line(p(r, 0.5, 0.5), p(r, 0.84, 0.16));
+            line(p(r, 0.58, 0.16), p(r, 0.84, 0.16));
+            line(p(r, 0.84, 0.16), p(r, 0.84, 0.42));
         }
         Icon::Chevrons => {
             let s = Stroke::new(stroke.width, color);

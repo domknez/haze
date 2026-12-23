@@ -12,4 +12,4 @@ mod top_bar;
 
 pub use bottom::{duration_text, hhmm, local_offset};
 pub use guide::GuideSearch;
-pub use settings::Page as SettingsPage;
+pub use settings::{Page as SettingsPage, reveal_log};
