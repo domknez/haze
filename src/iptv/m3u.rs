@@ -105,6 +105,13 @@ pub fn parse_with(text: &str, shelves: &BTreeMap<String, Shelf>) -> Catalog {
     for s in &mut catalog.series {
         s.episodes.sort_by_key(|e| (e.season, e.number));
     }
+    // A playlist without channel numbers numbers them in its order, as a TV would, so
+    // a channel can be picked by its number.
+    if catalog.channels.iter().all(|c| c.number.is_none()) {
+        for (n, c) in (1..).zip(&mut catalog.channels) {
+            c.number = Some(n);
+        }
+    }
     catalog.groups = Catalog::groups_of(&catalog.channels);
     catalog.movie_groups = Catalog::groups_of_movies(&catalog.movies);
     catalog.series_groups = Catalog::groups_of_series(&catalog.series);
@@ -591,5 +598,13 @@ http://line.tv/series/u/p/13.mkv
         assert!(!looks_like_playlist("<!DOCTYPE html>\n<html>"));
         assert!(looks_like_playlist("\u{feff}#EXTM3U\n") && looks_like_playlist("http://a/1.ts\n"));
         assert_eq!(parse("\u{feff}#EXTM3U\r\n#EXTINF:-1,A\r\nhttp://a\r\n").channels[0].name, "A");
+    }
+
+    #[test]
+    fn numbers_channels_in_order_when_the_playlist_has_none() {
+        let c = parse("#EXTM3U\n#EXTINF:-1,A\nhttp://a\n#EXTINF:-1,B\nhttp://b\n");
+        assert_eq!(c.channels.iter().map(|c| c.number).collect::<Vec<_>>(), [Some(1), Some(2)]);
+        let c = parse("#EXTM3U\n#EXTINF:-1 tvg-chno=\"7\",A\nhttp://a\n#EXTINF:-1,B\nhttp://b\n");
+        assert_eq!(c.channels.iter().map(|c| c.number).collect::<Vec<_>>(), [Some(7), None], "the provider's numbers stay as they are");
     }
 }

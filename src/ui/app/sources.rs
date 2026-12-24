@@ -13,6 +13,7 @@ impl App {
     pub(super) fn switch_source(&mut self, ctx: &egui::Context, i: usize, catalog: Option<Catalog>) {
         let Some(source) = self.sources.get(i).cloned() else { return };
         self.active = Some(i);
+        self.previous = None;
         self.prefs.update(|p| p.source = Some(source.id.clone()));
         self.browse.reset();
         self.browse.hidden = source.hidden.clone();

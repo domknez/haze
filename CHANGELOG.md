@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Channel numbers as on a TV remote: type one and its channel plays a moment later
+  (or at once with Enter), the number and the channel's name showing meanwhile;
+  Backspace goes back to the channel watched before. Playlists without numbers get
+  them in their order
+
 ## 0.1.22 (2026-12-23)
 
 - Settings → *About* (was *Updates*) shows haze's logo and version, updates, and

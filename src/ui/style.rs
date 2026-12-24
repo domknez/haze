@@ -121,6 +121,10 @@ pub mod typography {
     pub fn wordmark() -> FontId {
         FontId::new(17.0, extrabold())
     }
+    /// A channel number being typed.
+    pub fn dial() -> FontId {
+        FontId::new(34.0, extrabold())
+    }
     /// haze's name under its logo in Settings → About.
     pub fn about_wordmark() -> FontId {
         FontId::new(28.0, extrabold())
