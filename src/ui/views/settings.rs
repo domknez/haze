@@ -14,6 +14,10 @@ const WIDTH: f32 = 680.0;
 /// The column of sections.
 const NAV: f32 = 168.0;
 const HEIGHT: f32 = 460.0;
+/// How far − and + move the guide, in minutes.
+const GUIDE_STEP: i32 = 30;
+/// The guide shifts listed go this far either way, in minutes (− and + go further).
+const MOST_LISTED: i32 = 6 * 60;
 /// The repository: source code, release notes, issues, the license.
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 const WEBSITE: &str = "https://knez.dev";
@@ -240,6 +244,15 @@ impl App {
         };
         if button_row(ui, "Refresh now", &status, "Refresh", false) {
             acts.push(Act::Refresh);
+        }
+        let shift = self.source().map_or(0, |s| s.guide_shift);
+        let detail = if shift == 0 {
+            "As the guide gives them. Move them when programmes start early or late".to_string()
+        } else {
+            format!("Moved {} from what the guide gives", shift_text(shift))
+        };
+        if let Some(to) = guide_times_row(ui, &detail, shift) {
+            acts.push(Act::MoveGuide(to - shift));
         }
         if let Some(account) = self.catalog.ready().and_then(|c| c.account.clone()) {
             section(ui, "Account");
@@ -629,6 +642,63 @@ pub fn reveal_log() {
     }
 }
 
+/// Minutes as `+1 h 30 min`, `−30 min`, or `as given` for none.
+fn shift_text(minutes: i32) -> String {
+    if minutes == 0 {
+        return "as given".into();
+    }
+    let sign = if minutes > 0 { "+" } else { "−" };
+    let (h, m) = (minutes.abs() / 60, minutes.abs() % 60);
+    match (h, m) {
+        (0, m) => format!("{sign}{m} min"),
+        (h, 0) => format!("{sign}{h} h"),
+        (h, m) => format!("{sign}{h} h {m} min"),
+    }
+}
+
+/// "Guide times": − and + at its end with the shift between, in a box of its own
+/// width so the buttons stay put; a click on the shift lists the usual ones. The
+/// shift picked, when one is.
+fn guide_times_row(ui: &mut egui::Ui, detail: &str, shift: i32) -> Option<i32> {
+    let p = colors();
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::hover());
+    let widest = ui.painter().layout_no_wrap(shift_text(-(11 * 60 + 30)), typography::small_strong(), p.text).size().x;
+    let plus = Rect::from_center_size(pos2(r.right() - 24.0, r.center().y), vec2(30.0, 30.0));
+    let slot = Rect::from_min_max(pos2(plus.left() - 6.0 - widest - 36.0, plus.top()), pos2(plus.left() - 6.0, plus.bottom()));
+    let minus = Rect::from_center_size(pos2(slot.left() - 6.0 - 15.0, r.center().y), vec2(30.0, 30.0));
+    row_text(ui, r, "Guide times", detail, r.right() - minus.left() + 10.0);
+    let mut picked = None;
+    if small_button(ui, minus, ("guide-times", 0), Icon::Minus, "30 minutes earlier", false).clicked() {
+        picked = Some(shift - GUIDE_STEP);
+    }
+    if small_button(ui, plus, ("guide-times", 1), Icon::Plus, "30 minutes later", false).clicked() {
+        picked = Some(shift + GUIDE_STEP);
+    }
+    let value = ui.interact(slot, ui.scope_id().with("guide-times-value"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&value));
+    ui.painter().rect_filled(slot, CornerRadius::same(8), if value.hovered() || open { p.hl_strong } else { p.hl });
+    let text = ui.painter().layout_no_wrap(shift_text(shift), typography::small_strong(), p.text);
+    let chevrons = Rect::from_center_size(pos2(slot.right() - 14.0, slot.center().y), vec2(10.0, 10.0));
+    ui.painter().galley(pos2(slot.left() + 12.0, slot.center().y - text.size().y / 2.0), text, p.text);
+    icons::paint(ui.painter(), chevrons, Icon::Chevrons, p.dim);
+    let opening = value.clicked();
+    egui::Popup::menu(&value).width(slot.width() + 60.0).show(|ui| {
+        egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
+            for minutes in (-MOST_LISTED..=MOST_LISTED).step_by(GUIDE_STEP as usize) {
+                let label = if minutes == 0 { "As given".to_string() } else { shift_text(minutes) };
+                let item = ui.selectable_label(minutes == shift, egui::RichText::new(label).font(typography::secondary()));
+                if opening && minutes == shift {
+                    item.scroll_to_me(Some(egui::Align::Center));
+                }
+                if item.clicked() {
+                    picked = Some(minutes);
+                }
+            }
+        });
+    });
+    picked
+}
+
 /// A small icon button at `r`; `danger` reddens it on hover.
 fn small_button(ui: &egui::Ui, r: Rect, salt: (&str, usize), icon: Icon, tip: &str, danger: bool) -> egui::Response {
     let p = colors();
@@ -645,4 +715,17 @@ fn small_button(ui: &egui::Ui, r: Rect, salt: (&str, usize), icon: Icon, tip: &s
     };
     icons::paint(ui.painter(), r.shrink(8.0), icon, color);
     resp
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn says_how_far_the_guide_moved() {
+        assert_eq!(shift_text(0), "as given");
+        assert_eq!(shift_text(60), "+1 h");
+        assert_eq!(shift_text(-30), "−30 min");
+        assert_eq!(shift_text(-90), "−1 h 30 min");
+    }
 }

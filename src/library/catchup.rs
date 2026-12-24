@@ -86,6 +86,7 @@ mod tests {
             catchup: Some(Catchup { days: 7, kind }),
             user_agent: None,
             referrer: None,
+            guide_shift: 0,
         }
     }
 

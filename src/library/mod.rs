@@ -62,6 +62,8 @@ pub struct Source {
     pub shelves: BTreeMap<String, Shelf>,
     /// Groups the viewer hid.
     pub hidden: BTreeSet<String>,
+    /// How far the viewer moved the guide's times, in minutes.
+    pub guide_shift: i32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -122,6 +124,9 @@ impl Source {
         if !self.hidden.is_empty() {
             v["hidden"] = self.hidden.iter().cloned().collect::<Vec<_>>().into();
         }
+        if self.guide_shift != 0 {
+            v["guide_shift"] = self.guide_shift.into();
+        }
         if !self.shelves.is_empty() {
             v["shelves"] = self.shelves.iter().map(|(g, s)| (g.clone(), Value::from(s.key()))).collect::<serde_json::Map<_, _>>().into();
         }
@@ -138,7 +143,8 @@ impl Source {
         let shelves =
             v["shelves"].as_object().into_iter().flatten().filter_map(|(g, s)| Some((g.clone(), Shelf::from_key(s.as_str()?)?))).collect();
         let hidden = v["hidden"].as_array().into_iter().flatten().filter_map(|g| Some(g.as_str()?.to_string())).collect();
-        Some(Source { id: s("id")?, name: s("name").unwrap_or_else(|| "Source".into()), kind, shelves, hidden })
+        let guide_shift = v["guide_shift"].as_i64().and_then(|m| i32::try_from(m).ok()).unwrap_or(0);
+        Some(Source { id: s("id")?, name: s("name").unwrap_or_else(|| "Source".into()), kind, shelves, hidden, guide_shift })
     }
 }
 
@@ -248,13 +254,32 @@ fn log_catalog(name: &str, catalog: &Catalog, started: std::time::Instant) {
 }
 
 /// The guide for `channels`.
-pub fn fetch_guide(url: &str, channels: &[Channel]) -> Result<Guide, String> {
+/// The guide at `url` for `channels`, each channel's programmes moved as far as its
+/// guide is off, and all of them `shift` seconds more (the viewer's correction).
+pub fn fetch_guide(url: &str, channels: &[Channel], shift: i64) -> Result<Guide, String> {
     let started = std::time::Instant::now();
     let ids: HashSet<String> = channels.iter().filter_map(|c| c.epg_id.clone()).collect();
     let reader = http::open(url).map_err(|e| e.to_string())?;
-    let guide = xmltv::parse(reader, Some(&ids), time::now()).map_err(|e| e.to_string())?;
+    let mut guide = xmltv::parse(reader, Some(&ids), time::now()).map_err(|e| e.to_string())?;
+    shift_guide(&mut guide, channels, shift);
     log_info!("guide: {} channels ({:.1}s)", guide.programmes.len(), started.elapsed().as_secs_f32());
     Ok(guide)
+}
+
+/// Move each channel's programmes as far as its guide is off, plus `shift` seconds;
+/// channels sharing a guide channel take the first one's.
+fn shift_guide(guide: &mut Guide, channels: &[Channel], shift: i64) {
+    let mut seen = HashSet::new();
+    for c in channels {
+        if let Some(id) = &c.epg_id
+            && seen.insert(id.as_str())
+        {
+            let secs = c.guide_shift + shift;
+            if secs != 0 {
+                guide.shift(id, secs);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -282,6 +307,7 @@ mod tests {
             kind: Kind::Playlist { location: location.into(), epg: None },
             shelves: BTreeMap::from([("VOD".into(), Shelf::Movies)]),
             hidden: BTreeSet::new(),
+            guide_shift: 0,
         };
         let (source, login) = link("http://line.tv:8080/get.php?username=me&password=pw&type=m3u_plus").as_xtream().unwrap();
         assert_eq!(source.kind, Kind::Xtream { server: "http://line.tv:8080".into(), user: "me".into() });
@@ -299,6 +325,7 @@ mod tests {
                 kind: Kind::Playlist { location: "http://x/list.m3u".into(), epg: None },
                 shelves: BTreeMap::from([("VOD".into(), Shelf::Movies)]),
                 hidden: BTreeSet::from(["Adult".into()]),
+                guide_shift: 0,
             },
             Source {
                 id: "b".into(),
@@ -306,6 +333,7 @@ mod tests {
                 kind: Kind::Xtream { server: "http://x:8080".into(), user: "me".into() },
                 shelves: BTreeMap::new(),
                 hidden: BTreeSet::new(),
+                guide_shift: 0,
             },
         ] {
             assert_eq!(Source::from_json(&s.to_json()), Some(s));
@@ -316,7 +344,33 @@ mod tests {
             kind: Kind::Playlist { location: "https://cdn.example.com/a/b.m3u?x".into(), epg: None },
             shelves: BTreeMap::new(),
             hidden: BTreeSet::new(),
+            guide_shift: 0,
         };
         assert_eq!(s.detail(), "m3u · cdn.example.com");
+    }
+
+    #[test]
+    fn moves_each_guide_channel_once_by_its_own_and_the_viewers_shift() {
+        use crate::iptv::model::Programme;
+        let programme = || vec![Programme { start: 1000, stop: 2000, title: String::new(), desc: String::new() }];
+        let mut guide = Guide::default();
+        guide.programmes.insert("a".into(), programme());
+        guide.programmes.insert("b".into(), programme());
+        let channel = |id: &str, shift: i64| Channel {
+            key: id.into(),
+            name: id.into(),
+            number: None,
+            logo: None,
+            group: String::new(),
+            url: String::new(),
+            epg_id: Some(id.into()),
+            catchup: None,
+            user_agent: None,
+            referrer: None,
+            guide_shift: shift,
+        };
+        shift_guide(&mut guide, &[channel("a", -100), channel("a", 500), channel("b", 0)], 10);
+        assert_eq!((guide.programmes["a"][0].start, guide.programmes["a"][0].stop), (910, 1910), "the first channel's shift, once");
+        assert_eq!(guide.programmes["b"][0].start, 1010);
     }
 }

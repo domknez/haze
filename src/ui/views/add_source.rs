@@ -33,6 +33,7 @@ pub struct SourceForm {
     /// The edited source's groups put elsewhere or hidden, kept as they were.
     shelves: std::collections::BTreeMap<String, crate::iptv::model::Shelf>,
     hidden: std::collections::BTreeSet<String>,
+    guide_shift: i32,
     mode: Mode,
     name: String,
     url: String,
@@ -53,6 +54,7 @@ impl SourceForm {
             editing: None,
             shelves: Default::default(),
             hidden: Default::default(),
+            guide_shift: 0,
             mode: Mode::Link,
             name: String::new(),
             url: String::new(),
@@ -95,6 +97,7 @@ impl SourceForm {
             name: source.name.clone(),
             shelves: source.shelves.clone(),
             hidden: source.hidden.clone(),
+            guide_shift: source.guide_shift,
             ..SourceForm::new()
         };
         match &source.kind {
@@ -153,7 +156,7 @@ impl SourceForm {
             n => n.to_string(),
         };
         let id = self.editing.clone().unwrap_or_else(library::new_id);
-        let source = Source { id, name, kind, shelves: self.shelves.clone(), hidden: self.hidden.clone() };
+        let source = Source { id, name, kind, shelves: self.shelves.clone(), hidden: self.hidden.clone(), guide_shift: self.guide_shift };
         let password = self.password.clone();
         self.check = Load::start(ctx, move || library::check(source, password));
     }

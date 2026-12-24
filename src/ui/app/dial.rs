@@ -146,6 +146,7 @@ mod tests {
             catchup: None,
             user_agent: None,
             referrer: None,
+            guide_shift: 0,
         }
     }
 

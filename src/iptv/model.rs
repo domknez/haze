@@ -20,6 +20,8 @@ pub struct Channel {
     /// Extra HTTP headers some providers require (`#EXTVLCOPT:http-user-agent=…`).
     pub user_agent: Option<String>,
     pub referrer: Option<String>,
+    /// How far the guide's times for this channel are off, in seconds (`tvg-shift`).
+    pub guide_shift: i64,
 }
 
 /// How to play a programme that already aired.
@@ -268,6 +270,13 @@ impl Catalog {
     }
 }
 
+fn shift(programmes: &mut [Programme], secs: i64) {
+    for p in programmes {
+        p.start += secs;
+        p.stop += secs;
+    }
+}
+
 fn first_seen<'a>(names: impl Iterator<Item = &'a str>) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
     names.filter(|n| seen.insert(*n)).map(str::to_string).collect()
@@ -292,6 +301,20 @@ pub struct Guide {
 }
 
 impl Guide {
+    /// Move the programmes of guide channel `id` by `secs`: a guide in the wrong time zone.
+    pub fn shift(&mut self, id: &str, secs: i64) {
+        if let Some(list) = self.programmes.get_mut(id) {
+            shift(list, secs);
+        }
+    }
+
+    /// Move every programme by `secs`.
+    pub fn shift_all(&mut self, secs: i64) {
+        for list in self.programmes.values_mut() {
+            shift(list, secs);
+        }
+    }
+
     pub fn for_channel(&self, channel: &Channel) -> &[Programme] {
         channel.epg_id.as_ref().and_then(|id| self.programmes.get(id)).map_or(&[], Vec::as_slice)
     }
@@ -389,6 +412,7 @@ mod tests {
             catchup: None,
             user_agent: None,
             referrer: None,
+            guide_shift: 0,
         };
         let prog = |start: i64, title: &str| Programme { start, stop: start + 100, title: title.into(), desc: String::new() };
         let channels = [channel("One", "1"), channel("One HD", "1"), channel("Two", "2"), channel("Hidden", "3")];
@@ -438,6 +462,7 @@ mod tests {
             catchup: None,
             user_agent: None,
             referrer: None,
+            guide_shift: 0,
         };
         let mut guide = Guide::default();
         guide.programmes.insert("one".into(), vec![programme(0, 10), programme(10, 20), programme(30, 40)]);

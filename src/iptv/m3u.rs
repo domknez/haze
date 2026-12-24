@@ -39,6 +39,8 @@ pub fn parse_with(text: &str, shelves: &BTreeMap<String, Shelf>) -> Catalog {
     let mut catalog = Catalog::default();
     let mut entry: Option<Entry> = None;
     let mut entries: Vec<(Entry, String)> = Vec::new();
+    // How far the whole guide is off, from the header (`tvg-shift`, in hours).
+    let mut guide_shift = 0;
     for line in text.trim_start_matches('\u{feff}').lines().map(str::trim) {
         if line.is_empty() {
             continue;
@@ -50,6 +52,7 @@ pub fn parse_with(text: &str, shelves: &BTreeMap<String, Shelf>) -> Catalog {
                 .find_map(|k| attr(&attrs, k))
                 // Several guides can be listed, comma-separated; the first is used.
                 .and_then(|v| v.split(',').map(str::trim).find(|u| !u.is_empty()).map(str::to_string));
+            guide_shift = ["tvg-shift", "x-tvg-shift"].iter().find_map(|k| attr(&attrs, k)).and_then(hours).unwrap_or(0);
         } else if let Some(rest) = line.strip_prefix("#EXTINF:") {
             entry = Some(Entry::from_extinf(rest));
         } else if let Some(group) = line.strip_prefix("#EXTGRP:") {
@@ -97,7 +100,7 @@ pub fn parse_with(text: &str, shelves: &BTreeMap<String, Shelf>) -> Catalog {
             None => by_link(&url, &e.name),
         };
         match shelf {
-            Shelf::Channels => catalog.channels.push(e.into_channel(&url)),
+            Shelf::Channels => catalog.channels.push(e.into_channel(&url, guide_shift)),
             Shelf::Movies => catalog.movies.push(e.into_movie(&url)),
             Shelf::Series => e.add_episode(&url, &mut catalog.series, &mut series_at),
         }
@@ -268,7 +271,8 @@ impl Entry {
         Entry { name: super::model::tidy_name(name), attrs, group, ..Entry::default() }
     }
 
-    fn into_channel(self, url: &str) -> Channel {
+    /// The channel at `url`; its guide is `guide_shift` seconds off unless it says.
+    fn into_channel(self, url: &str, guide_shift: i64) -> Channel {
         let get = |k| attr(&self.attrs, k).map(str::to_string);
         let name = if self.name.is_empty() { get("tvg-name").unwrap_or_else(|| url.to_string()) } else { self.name.clone() };
         Channel {
@@ -281,6 +285,7 @@ impl Entry {
             catchup: catchup(&self.attrs),
             user_agent: self.user_agent.clone().or_else(|| get("http-user-agent")),
             referrer: self.referrer.clone().or_else(|| get("http-referrer")),
+            guide_shift: get("tvg-shift").as_deref().and_then(hours).unwrap_or(guide_shift),
             name,
         }
     }
@@ -400,6 +405,12 @@ fn attributes(s: &str) -> Vec<(String, String)> {
         rest = next;
     }
     out
+}
+
+/// Hours, maybe fractional or signed (`+1`, `-0.5`), as seconds.
+fn hours(v: &str) -> Option<i64> {
+    let h: f64 = v.trim().trim_start_matches('+').parse().ok()?;
+    (h.abs() <= 24.0).then(|| (h * 3600.0).round() as i64)
 }
 
 fn attr<'a>(attrs: &'a [(String, String)], key: &str) -> Option<&'a str> {
@@ -606,5 +617,14 @@ http://line.tv/series/u/p/13.mkv
         assert_eq!(c.channels.iter().map(|c| c.number).collect::<Vec<_>>(), [Some(1), Some(2)]);
         let c = parse("#EXTM3U\n#EXTINF:-1 tvg-chno=\"7\",A\nhttp://a\n#EXTINF:-1,B\nhttp://b\n");
         assert_eq!(c.channels.iter().map(|c| c.number).collect::<Vec<_>>(), [Some(7), None], "the provider's numbers stay as they are");
+    }
+
+    #[test]
+    fn reads_how_far_the_guide_is_off() {
+        let c = parse("#EXTM3U tvg-shift=\"-1\"\n#EXTINF:-1,A\nhttp://a\n#EXTINF:-1 tvg-shift=\"+0.5\",B\nhttp://b\n");
+        assert_eq!(c.channels.iter().map(|c| c.guide_shift).collect::<Vec<_>>(), [-3600, 1800]);
+        assert_eq!(parse("#EXTM3U\n#EXTINF:-1,A\nhttp://a\n").channels[0].guide_shift, 0);
+        assert_eq!(hours("x"), None);
+        assert_eq!(hours("99"), None);
     }
 }

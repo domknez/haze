@@ -64,6 +64,10 @@ Secret Service), never in the settings files.
   click a programme still to come for a **reminder**: a minute before it starts, a
   notice offers to watch it (the bell in the guide lists those set); right-click one
   on now or still to come to **record** it (see Recording)
+- **Guide times** (Settings → Sources): when a guide is in the wrong time zone and
+  programmes start early or late, move it in half hours; it moves at once, catch-up
+  and reminders with it. A playlist's own `tvg-shift` (for the whole list or a
+  channel) is taken as it says
 - **Catch-up:** watch a programme that already aired from the strip, or the one on now
   *from the start* — Xtream archives, and M3U `catchup` (`default`, `append`, `shift`,
   `flussonic`, with `catchup-source` templates)

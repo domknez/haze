@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Guide times (Settings → Sources): move a source's guide in half hours when its
+  programmes start early or late; catch-up and reminders follow. A playlist's own
+  `tvg-shift` (for the whole list or a channel) is used
 - Stream info (I): codec, size, frame rate and whether the picture is interlaced;
   GPU or CPU decoding; the sound; the stream's format and measured bitrate; frames
   shown and dropped; where the sound plays

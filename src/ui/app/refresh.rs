@@ -150,7 +150,10 @@ impl App {
         self.catalog = Load::Ready(catalog);
         self.refresh.loaded(SystemTime::now());
         match guide {
-            Some((url, channels)) => self.refresh.guide = Load::start(ctx, move || library::fetch_guide(&url, &channels)),
+            Some((url, channels)) => {
+                let shift = self.guide_shift();
+                self.refresh.guide = Load::start(ctx, move || library::fetch_guide(&url, &channels, shift));
+            }
             None => {
                 self.guide = Load::Idle;
                 self.refresh_done();

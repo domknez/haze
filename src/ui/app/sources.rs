@@ -38,7 +38,8 @@ impl App {
         self.browse.catalog_arrived(c, self.prefs.group.as_ref());
         if let Some(url) = c.epg_url.clone() {
             let channels = c.channels.clone();
-            self.guide = Load::start(ctx, move || library::fetch_guide(&url, &channels));
+            let shift = self.guide_shift();
+            self.guide = Load::start(ctx, move || library::fetch_guide(&url, &channels, shift));
         }
         if let Some(key) = self.resume.take()
             && self.channel(&key).is_some()
@@ -233,4 +234,28 @@ impl App {
         let source = self.source_id();
         self.marks.move_favorite(&source, key, target, after);
     }
+
+    /// How far the viewer moved the source in use's guide, in seconds.
+    pub(super) fn guide_shift(&self) -> i64 {
+        self.source().map_or(0, |s| i64::from(s.guide_shift) * 60)
+    }
+
+    /// Move the source in use's guide `minutes` later (earlier when negative): what's
+    /// loaded moves at once, and the next load moves as far.
+    pub(super) fn move_guide(&mut self, minutes: i32) {
+        let Some(source) = self.active.and_then(|i| self.sources.get_mut(i)) else { return };
+        let to = (source.guide_shift + minutes).clamp(-MOST_SHIFT, MOST_SHIFT);
+        let by = to - source.guide_shift;
+        if by == 0 {
+            return;
+        }
+        source.guide_shift = to;
+        library::save_sources(&self.sources);
+        if let Load::Ready(guide) = &mut self.guide {
+            guide.shift_all(i64::from(by) * 60);
+        }
+    }
 }
+
+/// The furthest the guide can be moved either way, in minutes.
+const MOST_SHIFT: i32 = 12 * 60;
