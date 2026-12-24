@@ -67,6 +67,10 @@ pub enum Act {
     DialBack,
     /// Enter: play the channel number typed now.
     DialNow,
+    /// Show or hide the stream info panel.
+    ToggleStats,
+    /// Move the guide's times this many minutes later (earlier when negative).
+    MoveGuide(i32),
     ToggleFavorite(String),
     /// Move a favourite (the first key) just before the second, or after it.
     MoveFavorite(String, String, bool),
@@ -178,6 +182,8 @@ impl App {
             Act::Dial(digit) => self.dial_digit(digit),
             Act::DialBack => self.dial_back(ctx),
             Act::DialNow => self.dial_now(ctx),
+            Act::ToggleStats => self.toggle_stats(),
+            Act::MoveGuide(minutes) => self.move_guide(minutes),
             Act::Seek(delta) => self.seek(delta),
             Act::AudioTrack(stream) => self.audio_track(stream),
             Act::SubtitleTrack(stream) => self.subtitle_track(stream),

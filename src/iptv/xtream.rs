@@ -192,6 +192,7 @@ impl Login {
             }),
             user_agent: None,
             referrer: None,
+            guide_shift: 0,
         })
     }
 
@@ -442,6 +443,7 @@ mod tests {
             catchup: None,
             user_agent: None,
             referrer: None,
+            guide_shift: 0,
         };
         let cats = vec![("1".into(), "A".into()), ("2".into(), "B".into()), ("3".into(), "Empty".into())];
         assert_eq!(order_groups(&[ch("Other"), ch("B"), ch("A")], &cats), ["A", "B", "Other"]);

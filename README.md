@@ -64,6 +64,10 @@ Secret Service), never in the settings files.
   click a programme still to come for a **reminder**: a minute before it starts, a
   notice offers to watch it (the bell in the guide lists those set); right-click one
   on now or still to come to **record** it (see Recording)
+- **Guide times** (Settings → Sources): when a guide is in the wrong time zone and
+  programmes start early or late, move it in half hours; it moves at once, catch-up
+  and reminders with it. A playlist's own `tvg-shift` (for the whole list or a
+  channel) is taken as it says
 - **Catch-up:** watch a programme that already aired from the strip, or the one on now
   *from the start* — Xtream archives, and M3U `catchup` (`default`, `append`, `shift`,
   `flussonic`, with `catchup-source` templates)
@@ -104,6 +108,10 @@ Secret Service), never in the settings files.
   the license, and the log file
 - **Move to another computer** (Settings → Sources, *Export* / *Import*): sources,
   favourites, progress, reminders and settings in one file, without passwords
+- **Stream info** (I): the picture (codec, size, frame rate, interlaced or not),
+  whether it's decoded on the GPU or the CPU, the sound, how the stream comes and
+  its bitrate as measured, frames shown and dropped, and where the sound plays: to
+  tell a weak stream from a weak connection or a busy computer
 - **Save the picture** (S): a still of what plays, as a PNG in Pictures
 - **Night mode** (N, or the sound button): loud scenes come down and speech comes
   up, so nothing startles at a volume where voices are still clear
@@ -132,7 +140,7 @@ Secret Service), never in the settings files.
 - **Fill the window** (Z): the picture covers the window, its edges cut, instead of
   black bars; A sets the shape (16:9, 4:3) of a stream that has it wrong
 - Full screen (F or double-click), Space to pause, M to mute, L for the channel list,
-  G for the guide, R to record, 0–9 for a channel number, Backspace for the channel before,
+  G for the guide, R to record, 0–9 for a channel number, Backspace for the channel before, I for stream info,
   ⌘F to search, ⌘1–5 for the tabs, ⌘, for settings, ⌘R to refresh (Ctrl on Windows and Linux)
 
 **Listening anywhere**
