@@ -186,6 +186,9 @@ impl App {
                         acts.push(Act::Dial(d));
                     }
                 }
+                if i.consume_key(Modifiers::NONE, Key::I) {
+                    acts.push(Act::ToggleStats);
+                }
                 if i.consume_key(Modifiers::NONE, Key::Backspace) {
                     acts.push(Act::DialBack);
                 }

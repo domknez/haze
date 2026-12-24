@@ -6,6 +6,21 @@ use ffmpeg::ffi;
 use ffmpeg_next as ffmpeg;
 
 /// Set up `ctx` to decode on the GPU; false when the platform can't (software then).
+/// What the GPU decoder is called here.
+pub const NAME: &str = if cfg!(target_os = "macos") {
+    "VideoToolbox"
+} else if cfg!(windows) {
+    "D3D11"
+} else {
+    "VA-API"
+};
+
+/// Whether `frame` was decoded on the GPU (it's still there).
+pub fn on_gpu(frame: &ffmpeg::frame::Video) -> bool {
+    // SAFETY: reading a field of a valid frame.
+    unsafe { !(*frame.as_ptr()).hw_frames_ctx.is_null() }
+}
+
 pub fn attach(ctx: &mut ffmpeg::codec::Context) -> bool {
     if std::env::var_os("HAZE_NO_HWACCEL").is_some() {
         return false;

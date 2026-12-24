@@ -109,6 +109,25 @@ pub struct StreamInfo {
     pub subtitle_tracks: Vec<Track>,
     /// Index into `subtitle_tracks` of the one shown, if any.
     pub subtitle_track: Option<usize>,
+    /// How the stream comes, e.g. `HLS`, `MPEG-TS`.
+    pub format: Option<String>,
+    /// The sound's sample rate, in Hz.
+    pub audio_rate: u32,
+}
+
+/// How playing goes, counted since the stream opened: for the stream info panel.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Counts {
+    /// Bytes read from the stream.
+    pub bytes: u64,
+    /// Pictures shown.
+    pub shown: u64,
+    /// Pictures dropped for coming too late.
+    pub dropped: u64,
+    /// Whether the pictures are decoded on the GPU; None before the first one.
+    pub gpu: Option<bool>,
+    /// Whether the pictures are interlaced (two half pictures woven together).
+    pub interlaced: bool,
 }
 
 /// Whether what plays is being recorded.
@@ -162,6 +181,13 @@ pub struct Shared {
     /// and the newest moments kept.
     timeshift: Mutex<Option<(f64, f64)>>,
     recording: Mutex<Recording>,
+    /// Bytes read from the stream.
+    bytes: AtomicU64,
+    /// Pictures dropped for coming too late.
+    dropped: AtomicU64,
+    /// Where the last picture was decoded: 0 none yet, 1 the GPU, 2 the CPU.
+    decoded_on: AtomicU8,
+    interlaced: AtomicBool,
     repaint: Box<dyn Fn() + Send + Sync>,
 }
 
@@ -272,6 +298,10 @@ impl Player {
             cues: Mutex::default(),
             timeshift: Mutex::default(),
             recording: Mutex::default(),
+            bytes: AtomicU64::new(0),
+            dropped: AtomicU64::new(0),
+            decoded_on: AtomicU8::new(0),
+            interlaced: AtomicBool::new(false),
             repaint: Box::new(repaint),
         });
         let (audio_tx, audio_rx) = channel();
@@ -405,6 +435,25 @@ impl Player {
         *self.shared.recording.locked() = path.clone().map_or(Recording::Off, Recording::To);
         let _ = self.demux.send(DemuxCmd::Record(path));
     }
+
+    /// What's been read, shown and dropped so far, and how the pictures are decoded.
+    pub fn counts(&self) -> Counts {
+        let s = &self.shared;
+        Counts {
+            bytes: s.bytes.load(Ordering::Relaxed),
+            shown: s.frame_serial.load(Ordering::Relaxed),
+            dropped: s.dropped.load(Ordering::Relaxed),
+            gpu: match s.decoded_on.load(Ordering::Relaxed) {
+                1 => Some(true),
+                2 => Some(false),
+                _ => None,
+            },
+            interlaced: s.interlaced.load(Ordering::Relaxed),
+        }
+    }
+
+    /// The GPU decoder this platform uses, by name.
+    pub const GPU_DECODER: &str = hwaccel::NAME;
 
     pub fn recording(&self) -> Recording {
         self.shared.recording.locked().clone()

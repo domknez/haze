@@ -64,6 +64,8 @@ pub fn run(
             }
         }
         while decoder.receive_frame(&mut frame).is_ok() {
+            shared.decoded_on.store(if super::hwaccel::on_gpu(&frame) { 1 } else { 2 }, Ordering::Relaxed);
+            shared.interlaced.store(frame.is_interlaced(), Ordering::Relaxed);
             let pts = frame.timestamp().or(frame.pts()).map_or(0.0, |t| t as f64 * f64::from(time_base));
             let Some(picture) = converter.picture(&frame, pts) else { continue };
             if !presenter.present(picture, flushed) {
@@ -217,6 +219,7 @@ impl Presenter {
                 Timing::Wait(d) => std::thread::sleep(d),
                 Timing::Skip => {
                     self.skipped += 1;
+                    self.shared.dropped.fetch_add(1, Ordering::Relaxed);
                     return true;
                 }
                 Timing::Resync => {

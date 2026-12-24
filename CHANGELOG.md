@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Stream info (I): codec, size, frame rate and whether the picture is interlaced;
+  GPU or CPU decoding; the sound; the stream's format and measured bitrate; frames
+  shown and dropped; where the sound plays
+
 ## 0.1.23 (2026-12-24)
 
 - Channel numbers as on a TV remote: type one and its channel plays a moment later

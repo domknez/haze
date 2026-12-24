@@ -202,6 +202,7 @@ impl<'a> Demuxer<'a> {
     /// Start the decoding threads and say what the stream is.
     fn start(&mut self, settings: audio::Settings) -> Result<(), Error> {
         let mut info = self.describe_streams();
+        info.format = Some(format_label(self.input.format().name()));
         if let Some(stream) = self.video_index.and_then(|i| self.input.stream(i)) {
             let decoder = video_decoder(&stream)?;
             info.video_codec = decoder.codec().map(|c| codec_label(c.name()));
@@ -218,6 +219,7 @@ impl<'a> Demuxer<'a> {
                 let decoder = audio_decoder(&stream)?;
                 info.audio_codec = decoder.codec().map(|c| codec_label(c.name()));
                 info.audio_channels = decoder.channels();
+                info.audio_rate = decoder.rate();
                 let (tx, rx) = sync_channel(AUDIO_QUEUE);
                 let (s, tb) = (self.shared.clone(), stream.time_base());
                 self.threads.push(spawn("audio", move || audio::run(s, decoder, tb, rx, settings))?);
@@ -493,7 +495,10 @@ impl<'a> Demuxer<'a> {
     fn read_packet(&mut self) -> Result<bool, Error> {
         let mut packet = ffmpeg::Packet::empty();
         match packet.read(&mut self.input) {
-            Ok(()) => Ok(self.pass_on(packet)),
+            Ok(()) => {
+                self.shared.bytes.fetch_add(packet.size() as u64, Ordering::Relaxed);
+                Ok(self.pass_on(packet))
+            }
             Err(ffmpeg::Error::Eof) => {
                 match &mut self.shift {
                     // What's kept plays on to its end.
@@ -680,6 +685,20 @@ pub(super) fn set_discard(input: &mut ffmpeg::format::context::Input, index: usi
             let stream = *(*ctx).streams.add(index);
             (*stream).discard = if discard { ffmpeg::ffi::AVDiscard::AVDISCARD_ALL } else { ffmpeg::ffi::AVDiscard::AVDISCARD_DEFAULT };
         }
+    }
+}
+
+/// A container's name as people know it (ffmpeg's lists several, comma-separated).
+fn format_label(name: &str) -> String {
+    match name.split(',').next().unwrap_or(name) {
+        "hls" => "HLS".into(),
+        "mpegts" => "MPEG-TS".into(),
+        "mov" => "MP4".into(),
+        "matroska" => "Matroska".into(),
+        "flv" => "FLV".into(),
+        "dash" => "DASH".into(),
+        "rtsp" => "RTSP".into(),
+        other => other.to_ascii_uppercase(),
     }
 }
 
