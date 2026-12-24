@@ -180,14 +180,28 @@ impl App {
                 if i.consume_key(Modifiers::NONE, Key::A) {
                     acts.push(Act::Shape(self.session.shape.next()));
                 }
+                let digits = [Key::Num0, Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
+                for (d, key) in (0u8..).zip(digits) {
+                    if i.consume_key(Modifiers::NONE, key) {
+                        acts.push(Act::Dial(d));
+                    }
+                }
+                if i.consume_key(Modifiers::NONE, Key::Backspace) {
+                    acts.push(Act::DialBack);
+                }
+                if self.dial.is_some() && i.consume_key(Modifiers::NONE, Key::Enter) {
+                    acts.push(Act::DialNow);
+                }
             }
         });
     }
 
-    /// Esc closes what's on top: a menu or dialog, then settings, then the guide, then the mini player
+    /// Esc closes what's on top: a channel number being typed, a menu or dialog, then settings, then the guide, then the mini player
     /// or full screen.
     fn escape(&mut self, full: bool) -> Option<Act> {
-        if self.panels.popup.is_some() || self.form.is_some() || self.pin.is_some() {
+        if self.dial.take().is_some() {
+            None
+        } else if self.panels.popup.is_some() || self.form.is_some() || self.pin.is_some() {
             self.form = None;
             self.pin = None;
             Some(Act::Popup(None))

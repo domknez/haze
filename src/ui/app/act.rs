@@ -61,6 +61,12 @@ pub enum Act {
     Pause(bool),
     /// Step through the list on screen: -1 previous, +1 next.
     Step(i32),
+    /// A digit of a channel number typed.
+    Dial(u8),
+    /// Backspace: a digit back, or the channel watched before.
+    DialBack,
+    /// Enter: play the channel number typed now.
+    DialNow,
     ToggleFavorite(String),
     /// Move a favourite (the first key) just before the second, or after it.
     MoveFavorite(String, String, bool),
@@ -169,6 +175,9 @@ impl App {
             Act::TogglePause => self.set_paused(!self.session.paused()),
             Act::Pause(paused) => self.set_paused(paused),
             Act::Step(d) => self.step(ctx, d),
+            Act::Dial(digit) => self.dial_digit(digit),
+            Act::DialBack => self.dial_back(ctx),
+            Act::DialNow => self.dial_now(ctx),
             Act::Seek(delta) => self.seek(delta),
             Act::AudioTrack(stream) => self.audio_track(stream),
             Act::SubtitleTrack(stream) => self.subtitle_track(stream),

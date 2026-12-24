@@ -121,6 +121,11 @@ impl App {
         if let Some(at) = resume {
             self.show_toast(&format!("Carrying on from {} (← goes back)", crate::ui::views::duration_text(at)));
         }
+        if let (Playing::Live { key }, Some(Playing::Live { key: was })) = (&playing, &self.session.playing)
+            && key != was
+        {
+            self.previous = Some(was.clone());
+        }
         self.progress_at = Instant::now();
         self.session.start(playing, player);
     }

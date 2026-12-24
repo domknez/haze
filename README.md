@@ -75,6 +75,10 @@ Secret Service), never in the settings files.
   picking a series there plays its episode you were on. Seek bar, ← → to skip 10 seconds
 - **Zapping:** ↑ ↓ (or Page Up / Down) through the list on screen; the last channel
   comes back on the next start
+- **Channel numbers,** as on a TV remote: type one (0–9) and its channel plays a
+  moment later, or at once with Enter; Backspace takes a digit back, or with none
+  typed goes back to the channel watched before. A playlist without numbers gets
+  them in its order. Channels in hidden groups can't be dialled while they're hidden
 - **Live channels reconnect** by themselves when the provider drops the stream
 - **Always fresh:** the channels and the guide load again in the background every six
   hours (⌘R, or Refresh now in the source menu, does it at once), without stopping
@@ -128,7 +132,7 @@ Secret Service), never in the settings files.
 - **Fill the window** (Z): the picture covers the window, its edges cut, instead of
   black bars; A sets the shape (16:9, 4:3) of a stream that has it wrong
 - Full screen (F or double-click), Space to pause, M to mute, L for the channel list,
-  G for the guide, R to record,
+  G for the guide, R to record, 0–9 for a channel number, Backspace for the channel before,
   ⌘F to search, ⌘1–5 for the tabs, ⌘, for settings, ⌘R to refresh (Ctrl on Windows and Linux)
 
 **Listening anywhere**

@@ -7,6 +7,7 @@
 //! the guide in [`schedule`].
 
 mod act;
+mod dial;
 mod input;
 mod mini;
 mod multi;
@@ -130,6 +131,10 @@ pub struct App {
     pub refresh: refresh::Refresh,
     pub guide_search: crate::ui::views::GuideSearch,
     pub multi: multi::Multi,
+    /// A channel number being typed.
+    dial: Option<dial::Dial>,
+    /// The live channel watched before the one playing, for Backspace.
+    previous: Option<String>,
     pub sleep: sleep::Sleep,
     /// How fast films, episodes and recordings play (1 = as recorded).
     pub speed: f64,
@@ -174,6 +179,8 @@ impl App {
             refresh: refresh::Refresh::default(),
             guide_search: Default::default(),
             multi: multi::Multi::default(),
+            dial: None,
+            previous: None,
             sleep: sleep::Sleep::default(),
             speed: 1.0,
             reminders: Plans::reminders(time::now()),
@@ -342,6 +349,7 @@ impl eframe::App for App {
         self.pointer.track(&ctx);
         let mut acts = Vec::new();
         self.shortcuts(&ctx, &mut acts);
+        self.dial_tick(&ctx);
         self.dropped_files(&ctx);
         self.refresh_list();
 
@@ -387,6 +395,7 @@ impl eframe::App for App {
         self.reminder_view(&ctx, screen, &mut acts);
         self.recording_badge(&ctx, screen, &mut acts);
         self.toast_view(&ctx, screen);
+        self.dial_view(&ctx, screen);
         self.dialogs(&ctx, screen);
         for act in acts {
             self.apply(&ctx, act);
