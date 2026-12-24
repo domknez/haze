@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.24 (2026-12-24)
+
 - Guide times (Settings → Sources): move a source's guide in half hours when its
   programmes start early or late; catch-up and reminders follow. A playlist's own
   `tvg-shift` (for the whole list or a channel) is used
