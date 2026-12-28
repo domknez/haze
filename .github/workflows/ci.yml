@@ -8,9 +8,18 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+# The release commit only bumps the version and the changelog of a merge CI has just
+# tested, and the Release workflow builds it on every platform anyway. Testing it again
+# only waits on macOS runners, and a job no runner picks up is cancelled, which marks
+# the release commit as failed.
+
 jobs:
   lint:
     name: fmt + clippy
+    if: >-
+      github.event_name != 'push' ||
+      github.event.head_commit.author.name != 'github-actions[bot]' ||
+      !startsWith(github.event.head_commit.message, 'Release ')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -30,6 +39,10 @@ jobs:
 
   test:
     name: test (${{ matrix.os }})
+    if: >-
+      github.event_name != 'push' ||
+      github.event.head_commit.author.name != 'github-actions[bot]' ||
+      !startsWith(github.event.head_commit.message, 'Release ')
     strategy:
       fail-fast: false
       matrix:
