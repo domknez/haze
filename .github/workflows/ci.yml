@@ -43,10 +43,13 @@ jobs:
       github.event_name != 'push' ||
       github.event.head_commit.author.name != 'github-actions[bot]' ||
       !startsWith(github.event.head_commit.message, 'Release ')
+    # macOS tests run on Intel: arm64 runners often find no capacity, and a job that
+    # waits too long is cancelled. The Release workflow still builds the universal app
+    # on arm64.
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-latest, windows-latest]
+        os: [macos-15-intel, ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
