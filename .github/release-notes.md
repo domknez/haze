@@ -13,7 +13,7 @@
 | Platform | File |
 |---|---|
 | **macOS** 11+ (Apple Silicon and Intel) | `haze-…-macos.dmg` |
-| **Windows** 10/11 (x64) | `haze-…-windows-x64.zip` |
+| **Windows** 10/11 (x64) | `haze-…-windows-x64-setup.exe` (installer) or `haze-…-windows-x64.zip` (no installing) |
 | **Linux** x86_64 | `haze-…-linux-x86_64.tar.gz` |
 | **Linux** ARM64 | `haze-…-linux-aarch64.tar.gz` |
 
@@ -32,9 +32,9 @@ Open the DMG and drag haze to Applications. haze isn't notarized by Apple yet, s
 </details>
 
 <details>
-<summary><b>Windows</b>: if SmartScreen shows a warning</summary>
+<summary><b>Windows</b>: the installer, and SmartScreen</summary>
 
-Unzip and run `haze.exe`. Keep the DLLs beside it: they are ffmpeg (LGPL builds from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds)). If SmartScreen says "Windows protected your PC", click **More info → Run anyway**.
+Run the installer. It installs haze for you alone, no administrator needed; run it again to update or uninstall. It isn't signed yet: if SmartScreen says "Windows protected your PC", click **More info → Run anyway**. Without installing: unzip and run `haze.exe`, keeping the DLLs beside it (ffmpeg, LGPL builds from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds)).
 
 </details>
 

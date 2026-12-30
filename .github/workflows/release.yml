@@ -163,10 +163,48 @@ jobs:
           "dist/$name/haze.exe" help
           # In-app updates install from this zip too: ffmpeg's DLLs change with haze.
           cd dist && 7z a "$name.zip" "$name" >/dev/null
+      # The installer: a program of its own (src/setup.rs), with the zip above inside.
+      - name: Installer
+        shell: bash
+        run: |
+          name="haze-${{ needs.version.outputs.version }}-windows-x64"
+          HAZE_ZIP="$(cygpath -w "$PWD/dist/$name.zip")" cargo build --release --locked --features setup --bin haze-setup
+          cp target/release/haze-setup.exe "dist/$name-setup.exe"
+      # Install, install again over it, then uninstall; fail on anything missing or left
+      # behind. Without ffmpeg on the PATH, as on a user's PC: the installer must start
+      # without it, and the installed haze.exe must find its DLLs beside it.
+      - name: Try the installer
+        shell: pwsh
+        run: |
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and $_ -notmatch 'ffmpeg' }) -join ';'
+          $version = "${{ needs.version.outputs.version }}"
+          $name = "haze-$version-windows-x64"
+          $folder = "$env:LOCALAPPDATA\Programs\haze"
+          $exe = "$folder\haze.exe"
+          $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\haze.lnk"
+          $entry = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\haze"
+          foreach ($time in 1, 2) {
+            $run = Start-Process "dist\$name-setup.exe" -ArgumentList "--quiet" -Wait -PassThru
+            if ($run.ExitCode) { throw "installing failed (run $time)" }
+          }
+          if ((Get-FileHash $exe).Hash -ne (Get-FileHash "dist\$name\haze.exe").Hash) { throw "another haze.exe was installed" }
+          $dlls = (Get-ChildItem "dist\$name\*.dll").Name
+          foreach ($dll in $dlls) { if (-not (Test-Path "$folder\$dll")) { throw "missing: $dll" } }
+          $said = (Get-Item $exe).VersionInfo.FileVersionRaw.ToString(3)
+          if ($said -ne $version) { throw "haze.exe says it is $said" }
+          foreach ($made in $menu, $entry) { if (-not (Test-Path $made)) { throw "missing: $made" } }
+          $command = (Get-ItemProperty $entry).UninstallString
+          if ($command -ne "`"$exe`" --uninstall") { throw "Windows would uninstall with: $command" }
+          if ((Get-ItemProperty $entry).DisplayVersion -ne $version) { throw "listed as another version" }
+          $run = Start-Process $exe -ArgumentList "--uninstall", "--quiet" -Wait -PassThru
+          if ($run.ExitCode) { throw "uninstalling failed" }
+          foreach ($left in $folder, $menu, $entry) { if (Test-Path $left) { throw "left behind: $left" } }
       - uses: actions/upload-artifact@v7
         with:
           name: windows
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/*-setup.exe
 
   release:
     name: publish

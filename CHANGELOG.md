@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Windows: an installer, `haze-…-windows-x64-setup.exe`. It installs haze for the
+  current user, with a Start menu entry, an optional desktop shortcut and an entry in
+  Windows' list of installed apps, and offers to update or uninstall a haze that's
+  there. Uninstalling keeps settings, sources, logins and recordings. The zip stays,
+  for a copy that needs no installing
+
 ## 0.1.25 (2026-12-31)
 
 - macOS: menus at the top of the screen: haze (About, Settings, Check for Updates),
