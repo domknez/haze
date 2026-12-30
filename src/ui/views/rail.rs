@@ -189,6 +189,9 @@ impl App {
         };
         let can_open = browsing && !self.shows_groups() && self.browse.groups().counts.len() > 1;
         let (r, click) = ui.allocate_exact_size(vec2(width, 30.0), if can_open { Sense::click() } else { Sense::hover() });
+        if can_open {
+            widgets::button_named(&click, &format!("Groups: {label}"));
+        }
         if can_open && click.hovered() {
             ui.painter().rect_filled(r, CornerRadius::same(9), p.hl);
         }
@@ -216,6 +219,7 @@ impl App {
         let p = colors();
         let Some(series) = self.catalog.ready().and_then(|c| c.series.get(index)) else { return };
         let (r, click) = ui.allocate_exact_size(vec2(width, 30.0), Sense::click());
+        widgets::button_named(&click, &format!("Back from {}", series.name));
         if click.hovered() {
             ui.painter().rect_filled(r, CornerRadius::same(9), p.hl);
         }
@@ -374,6 +378,12 @@ impl App {
             ui.multiply_opacity(0.35);
         }
         let on = playing == Some(channel.key.as_str());
+        let programme = self.now_on(channel).map(|p| p.title.clone()).unwrap_or_default();
+        widgets::choice_named(
+            &resp,
+            &widgets::all_said(&[&channel.number.map(|n| n.to_string()).unwrap_or_default(), &channel.name, &programme]),
+            on,
+        );
         if on || (resp.hovered() && !lifted) {
             ui.painter().rect_filled(rect, CornerRadius::same(11), if on { p.hl_strong } else { p.hl });
         }
@@ -390,6 +400,7 @@ impl App {
         if alongside && resp.contains_pointer() && !lifted {
             let button = Rect::from_center_size(badge, vec2(28.0, 28.0));
             let b = ui.interact(button, ui.scope_id().with(("alongside", &key)), Sense::click());
+            widgets::button_named(&b, "Watch alongside");
             if b.hovered() {
                 ui.painter().rect_filled(button, CornerRadius::same(9), p.hl_strong);
             }
@@ -459,6 +470,8 @@ impl App {
     ) -> egui::Response {
         let p = colors();
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), metrics::CHANNEL_ROW), Sense::click());
+        let said: Vec<&str> = std::iter::once(name).chain(meta.iter().flatten().map(String::as_str)).collect();
+        widgets::choice_named(&resp, &widgets::all_said(&said), on);
         if on || resp.hovered() {
             ui.painter().rect_filled(rect, CornerRadius::same(11), if on { p.hl_strong } else { p.hl });
         }
@@ -485,6 +498,8 @@ impl App {
         let Some(episode) = self.browse.episodes.ready().and_then(|l| l.get(index)) else { return };
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), metrics::CHANNEL_ROW), Sense::click());
         let on = playing == Some(episode.key.as_str());
+        let named = if episode.title.is_empty() { format!("Episode {}", episode.number) } else { episode.title.clone() };
+        widgets::choice_named(&resp, &format!("{named}, season {} episode {}", episode.season, episode.number), on);
         if on || resp.hovered() {
             ui.painter().rect_filled(rect, CornerRadius::same(11), if on { p.hl_strong } else { p.hl });
         }
@@ -594,6 +609,7 @@ fn all_label(tab: Tab) -> &'static str {
 pub(super) fn group_row(ui: &mut egui::Ui, title: &str, count: usize, on: bool, hidden: bool) -> egui::Response {
     let p = colors();
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), metrics::GROUP_ROW), Sense::click());
+    widgets::choice_named(&resp, &format!("{title}, {count}"), on);
     if on || resp.hovered() {
         ui.painter().rect_filled(r, CornerRadius::same(8), if on { p.hl_strong } else { p.hl });
     }

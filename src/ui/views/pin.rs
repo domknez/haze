@@ -49,6 +49,7 @@ impl PinDialog {
         let mut outcome = Outcome::Open;
         egui::Area::new(egui::Id::unique("pin-scrim")).order(egui::Order::Middle).fixed_pos(screen.min).show(ctx, |ui| {
             let (rect, resp) = ui.allocate_exact_size(screen.size(), Sense::click());
+            crate::ui::widgets::button_named(&resp, "Cancel");
             ui.painter().rect_filled(rect, 0.0, p.scrim);
             if resp.clicked() {
                 outcome = Outcome::Cancelled;

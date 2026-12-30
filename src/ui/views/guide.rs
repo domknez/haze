@@ -69,6 +69,7 @@ impl App {
             };
             let text = widgets::ellipsize(ui, &label, typography::small_strong(), p.text, 320.0);
             let (r, pick) = ui.allocate_exact_size(vec2(text.size().x + 40.0, 30.0), Sense::click());
+            widgets::button_named(&pick, &format!("Channels shown: {label}"));
             let open = self.panels.popup == Some(Popup::GuideChannels);
             if open || pick.hovered() {
                 ui.painter().rect_filled(r, CornerRadius::same(9), if open { p.hl_strong } else { p.hl });
@@ -345,6 +346,7 @@ impl Grid {
 fn channel_name(ui: &mut egui::Ui, logos: &mut crate::ui::logos::Logos, r: Rect, channel: &Channel, on: bool) -> egui::Response {
     let p = colors();
     let resp = ui.interact(r, ui.scope_id().with(("guide-name", &channel.key)), Sense::click());
+    widgets::choice_named(&resp, &channel.name, on);
     if on || resp.hovered() {
         ui.painter().rect_filled(r.shrink2(vec2(2.0, 3.0)), CornerRadius::same(10), if on { p.hl_strong } else { p.hl });
     }
@@ -378,6 +380,10 @@ fn programme_cell(ui: &mut egui::Ui, r: Rect, channel: &Channel, prog: &Programm
         ui.scope_id().with(("guide-programme", &channel.key, prog.start)),
         if on || archived || ahead { Sense::click() } else { Sense::hover() },
     );
+    if on || archived || ahead {
+        let when = if on { "on now".to_string() } else { format!("{} to {}", super::hhmm(prog.start), super::hhmm(prog.stop)) };
+        widgets::button_named(&resp, &format!("{}, {when}", prog.title));
+    }
     let fill = if (on || archived || ahead) && resp.hovered() { p.hl_strong } else { p.hl };
     ui.painter().rect_filled(r, CornerRadius::same(8), fill);
     if on {

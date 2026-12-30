@@ -21,9 +21,51 @@ pub fn popover() -> egui::Frame {
         .shadow(egui::Shadow { offset: [0, 12], blur: 32, spread: 0, color: Color32::from_black_alpha(90) })
 }
 
+/// `resp` is a button called `name`, for a screen reader (VoiceOver): haze paints
+/// its controls itself, so egui can't tell what they are.
+pub fn button_named(resp: &Response, name: &str) {
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, resp.enabled(), name));
+}
+
+/// `resp` is one of several choices, called `name`; `on` when it's the one picked.
+pub fn choice_named(resp: &Response, name: &str, on: bool) {
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::accesskit::Role::RadioButton, resp.enabled(), on, name));
+}
+
+/// `resp` is an on/off switch called `name`.
+pub fn switch_named(resp: &Response, name: &str, on: bool) {
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::accesskit::Role::Switch, resp.enabled(), on, name));
+}
+
+/// How far a screen reader moves a slider at a time.
+const STEP: f32 = 0.05;
+
+/// `resp` is a slider called `name` at `value` (0 to 1), `said` in words. Returns
+/// where the screen reader's own way of moving it took it, if it did.
+pub fn slider_named(ui: &Ui, resp: &Response, name: &str, said: &str, value: f32) -> Option<f32> {
+    use egui::accesskit::Action::{Decrement, Increment};
+    let asked = |action| ui.input(|i| i.num_accesskit_action_requests(resp.id, action)) as f32;
+    let steps = asked(Increment) - asked(Decrement);
+    resp.widget_info(|| egui::WidgetInfo {
+        current_text_value: Some(said.to_string()),
+        ..egui::WidgetInfo::slider(resp.enabled(), f64::from(value), name)
+    });
+    ui.ctx().accesskit_node_builder(resp.id, |node| {
+        node.add_action(Increment);
+        node.add_action(Decrement);
+    });
+    (steps != 0.0 && resp.enabled()).then(|| (value + steps * STEP).clamp(0.0, 1.0))
+}
+
+/// A row's texts as one name: those that aren't empty.
+pub fn all_said(texts: &[&str]) -> String {
+    texts.iter().copied().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ")
+}
+
 /// A square icon button with a hover fill.
 pub fn icon_button(ui: &mut Ui, icon: Icon, size: f32, color: Color32, tip: &str) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(size, size), Sense::click());
+    button_named(&resp, tip);
     let p = colors();
     if resp.hovered() {
         ui.painter().rect_filled(rect, CornerRadius::same(9), p.hl);
@@ -34,9 +76,10 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, size: f32, color: Color32, tip: &str
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }
 
-/// A round, filled button (play/pause).
-pub fn round_button(ui: &mut Ui, icon: Icon, size: f32, fill: Color32, color: Color32) -> Response {
+/// A round, filled button (play/pause), called `name`.
+pub fn round_button(ui: &mut Ui, icon: Icon, size: f32, fill: Color32, color: Color32, name: &str) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(size, size), Sense::click());
+    button_named(&resp, name);
     let fill = if resp.hovered() { fill.gamma_multiply(0.9) } else { fill };
     ui.painter().circle_filled(rect.center(), size / 2.0, fill);
     let inner = size * 0.38;
@@ -54,6 +97,7 @@ pub fn pill(ui: &mut Ui, icon: Option<Icon>, text: &str, filled: bool) -> Respon
     let galley = ui.painter().layout_no_wrap(text.to_string(), typography::control(), Color32::PLACEHOLDER);
     let size = vec2(pill_content_width(galley.size().x, icon.is_some()), 32.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+    button_named(&resp, text);
     let (fill, fg) = if filled { (p.accent, p.on_accent) } else { (p.hl, p.text) };
     let fill = if resp.hovered() { if filled { fill.gamma_multiply(0.9) } else { p.hl_strong } } else { fill };
     ui.painter().rect_filled(rect, CornerRadius::same(metrics::CONTROL_RADIUS), fill);
@@ -258,6 +302,7 @@ pub fn segments<T: Copy + PartialEq>(ui: &mut Ui, salt: &str, options: &[(T, Opt
         let cell = Rect::from_min_size(pos2(track.left() + w * i as f32, track.top()), vec2(w, track.height())).shrink(3.0);
         let resp = ui.interact(cell, ui.scope_id().with((salt, i)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
         let on = *option == picked;
+        choice_named(&resp, label, on);
         if on {
             ui.painter().rect(cell, CornerRadius::same(8), p.glass_strong, Stroke::new(1.0, p.line), egui::StrokeKind::Inside);
         } else if resp.hovered() {
@@ -281,7 +326,58 @@ pub fn segments<T: Copy + PartialEq>(ui: &mut Ui, salt: &str, options: &[(T, Opt
 
 #[cfg(test)]
 mod tests {
-    use super::initials;
+    use super::*;
+    use eframe::egui::accesskit::{Action, ActionRequest, Node, NodeId, Role, TreeId};
+
+    /// What a screen reader is told of a frame of `part`, after `asked`.
+    fn told(ctx: &egui::Context, asked: Option<(NodeId, Action)>, mut part: impl FnMut(&mut Ui)) -> Vec<(NodeId, Node)> {
+        ctx.enable_accesskit();
+        let request = asked.map(|(target_node, action)| {
+            egui::Event::AccessKitActionRequest(ActionRequest { action, target_tree: TreeId::ROOT, target_node, data: None })
+        });
+        let screen_rect = Some(Rect::from_min_max(pos2(0.0, 0.0), pos2(800.0, 600.0)));
+        let input = egui::RawInput { screen_rect, events: request.into_iter().collect(), ..Default::default() };
+        let mut output = ctx.run_ui(input, |ui| part(ui));
+        output.textures_delta.clear();
+        output.platform_output.accesskit_update.expect("a tree").nodes
+    }
+
+    #[test]
+    fn every_control_has_a_name() {
+        let ctx = egui::Context::default();
+        let mut text = String::new();
+        let nodes = told(&ctx, None, |ui| {
+            icon_button(ui, Icon::Settings, 32.0, Color32::WHITE, "Settings (⌘,)");
+            round_button(ui, Icon::Play, 44.0, Color32::WHITE, Color32::BLACK, "Play");
+            pill(ui, Some(Icon::Plus), "Add a source", true);
+            segments(ui, "theme", &[(1, None, "Dark"), (2, None, "Light")], 1, 200.0);
+            field(ui, &mut text, "Name", false, 200.0);
+        });
+        let controls: Vec<_> = nodes.iter().filter(|(_, n)| n.supports_action(Action::Click) || n.role() == Role::TextInput).collect();
+        assert_eq!(controls.len(), 6);
+        for (_, node) in controls {
+            let named = node.label().or(node.placeholder()).is_some_and(|l| !l.is_empty());
+            assert!(named && node.role() != Role::Unknown, "{node:?}");
+        }
+        let dark = nodes.iter().find(|(_, n)| n.label() == Some("Dark")).expect("a choice");
+        assert_eq!((dark.1.role(), dark.1.toggled()), (Role::RadioButton, Some(egui::accesskit::Toggled::True)));
+    }
+
+    #[test]
+    fn a_screen_reader_moves_a_slider() {
+        let ctx = egui::Context::default();
+        let mut moved = None;
+        let mut slider = |ui: &mut Ui| {
+            let (_, resp) = ui.allocate_exact_size(vec2(84.0, 30.0), Sense::click_and_drag());
+            moved = slider_named(ui, &resp, "Volume", "50%", 0.5);
+        };
+        let nodes = told(&ctx, None, &mut slider);
+        let (id, node) = nodes.iter().find(|(_, n)| n.label() == Some("Volume")).expect("the slider");
+        assert_eq!((node.role(), node.value()), (Role::Slider, Some("50%")));
+        assert!(node.supports_action(Action::Increment));
+        told(&ctx, Some((*id, Action::Increment)), &mut slider);
+        assert_eq!(moved, Some(0.55));
+    }
 
     #[test]
     fn makes_initials() {

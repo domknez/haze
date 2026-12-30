@@ -129,6 +129,9 @@ impl App {
         // Volume: a slider and the mute button.
         let mut volume = if self.prefs.muted { 0.0 } else { self.prefs.volume };
         let (r, resp) = ui.allocate_exact_size(vec2(84.0, 30.0), Sense::click_and_drag());
+        if let Some(to) = widgets::slider_named(ui, &resp, "Volume", &format!("{:.0}%", volume * 100.0), volume) {
+            acts.push(Act::Volume(to));
+        }
         let track = Rect::from_center_size(r.center(), vec2(r.width() - 8.0, 4.0));
         widgets::progress(ui.painter(), track, volume, p.text, p.hl_strong);
         ui.painter().circle_filled(
@@ -164,7 +167,16 @@ impl App {
             acts.push(Act::Step(1));
         }
         let paused = self.session.player.as_ref().is_some_and(|pl| pl.paused());
-        if widgets::round_button(ui, if paused { Icon::Play } else { Icon::Pause }, 44.0, p.text, p.glass_strong.to_opaque()).clicked() {
+        if widgets::round_button(
+            ui,
+            if paused { Icon::Play } else { Icon::Pause },
+            44.0,
+            p.text,
+            p.glass_strong.to_opaque(),
+            if paused { "Play" } else { "Pause" },
+        )
+        .clicked()
+        {
             acts.push(Act::TogglePause);
         }
         if widgets::icon_button(ui, Icon::Prev, 34.0, p.text, if live { "Previous channel (↑)" } else { "Previous (↑)" }).clicked() {
@@ -232,6 +244,10 @@ impl App {
         // Progress through the programme on now, and where what plays is in it when
         // it's behind live; what's kept of it can be clicked to go to.
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::click());
+        if let Some(prog) = current.map(|i| &list[i]) {
+            let said = format!("{}, {} to {}", prog.title, hhmm(prog.start), hhmm(prog.stop));
+            widgets::slider_named(ui, &resp, "Programme on now", &said, prog.progress(now));
+        }
         match current.map(|i| &list[i]) {
             Some(prog) => {
                 let left = ui.painter().text(rect.left_center(), Align2::LEFT_CENTER, hhmm(prog.start), typography::meta(), p.faint);
@@ -268,6 +284,9 @@ impl App {
                 let on = Some(i) == current;
                 let archived = prog.stop <= now && crate::library::catchup_url(&channel, &prog, None, 0).is_some();
                 let (r, resp) = ui.allocate_exact_size(vec2(w, 40.0), if archived { Sense::click() } else { Sense::hover() });
+                if archived {
+                    widgets::button_named(&resp, &format!("Watch {} from {}", prog.title, hhmm(prog.start)));
+                }
                 let fill = if resp.hovered() && archived { p.hl_strong } else { p.hl };
                 ui.painter().rect_filled(r, CornerRadius::same(10), fill);
                 if on {
@@ -336,6 +355,10 @@ impl App {
         );
         let track = Rect::from_min_max(pos2(left.right() + 12.0, rect.center().y - 2.5), pos2(right.left() - 12.0, rect.center().y + 2.5));
         let frac = duration.map_or(0.0, |d| (position / d.max(1.0)) as f32);
+        let said = format!("{} of {}", duration_text(position), duration.map(duration_text).unwrap_or_default());
+        if let (Some(to), Some(d)) = (widgets::slider_named(ui, &resp, "Position", &said, frac.clamp(0.0, 1.0)), duration) {
+            acts.push(Act::Seek(f64::from(to) * d - position));
+        }
         widgets::progress(ui.painter(), track, frac, p.accent, p.hl_strong);
         if resp.hovered() {
             ui.painter().circle_filled(pos2(track.left() + track.width() * frac.clamp(0.0, 1.0), track.center().y), 6.0, p.accent);
