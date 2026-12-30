@@ -11,7 +11,7 @@ To build it or work on it, see [Build](../README.md#build).
 
 **Watching:** [Channels](#channels) · [Guide and catch-up](#guide-and-catch-up) · [Movies and series](#movies-and-series) · [Watching](#watching) · [Recording](#recording)
 
-**More:** [Listening anywhere](#listening-anywhere) · [The app](#the-app) · [Light on the machine](#light-on-the-machine)<br>
+**More:** [Listening anywhere](#listening-anywhere) · [The app](#the-app) · [On a Mac](#on-a-mac) · [Light on the machine](#light-on-the-machine)<br>
 [Settings](#settings) · [Privacy](#privacy) · [Shortcuts](#shortcuts)
 
 </div>
@@ -172,6 +172,20 @@ favourites, progress, reminders and settings in one file, without passwords.
   to the website, the source code, this version's release notes, issues and the
   license, and the log file
 
+### On a Mac
+
+- **Menus at the top of the screen** (File, Edit, View, Playback, Window, Help), and a
+  **Dock menu** with play/pause, next and previous channel, back to live and mute
+- **Closing the window** (the red button or ⌘W) stops what plays, and haze stays in the
+  Dock with its sources and guide loaded. The Dock icon or ⌘N brings it back, ⌘Q quits.
+  A recording of the channel that played is finished, and programmes recorded from the
+  guide go on
+- The window opens where it was, as big as it was
+- **Open With haze** in Finder (or a playlist dropped on the Dock icon) opens the form to
+  add an M3U playlist as a source
+- **VoiceOver** reads and works the controls. With *Reduce motion* on, nothing slides or
+  fades
+
 ## Light on the machine
 
 - Decoding on the GPU (VideoToolbox on macOS, D3D11 on Windows, VA-API on Linux), with
@@ -247,6 +261,9 @@ in the system keychain.
 | Live, Favorites, Recent, Movies, Series | <kbd>⌘</kbd> <kbd>1</kbd> to <kbd>5</kbd> | <kbd>Ctrl</kbd> <kbd>1</kbd> to <kbd>5</kbd> |
 | Refresh the channels and guide | <kbd>⌘</kbd> <kbd>R</kbd> | <kbd>Ctrl</kbd> <kbd>R</kbd> |
 | Settings | <kbd>⌘</kbd> <kbd>,</kbd> | <kbd>Ctrl</kbd> <kbd>,</kbd> |
+| Full screen (macOS menu) | <kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>F</kbd> | |
+| Close the window / bring it back | <kbd>⌘</kbd> <kbd>W</kbd> / <kbd>⌘</kbd> <kbd>N</kbd> | |
+| Minimize | <kbd>⌘</kbd> <kbd>M</kbd> | |
 | Close what's on top (a number being typed, a menu, settings, the guide, the mini player, full screen) | <kbd>Esc</kbd> | <kbd>Esc</kbd> |
 
 With the mouse:
