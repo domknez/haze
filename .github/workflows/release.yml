@@ -118,8 +118,9 @@ jobs:
       - name: Package
         run: |
           name="haze-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}"
-          mkdir -p "stage/$name" dist
+          mkdir -p "stage/$name/docs" dist
           cp target/release/haze README.md LICENSE assets/linux/haze.desktop "stage/$name/"
+          cp docs/guide.md "stage/$name/docs/"
           cp assets/haze-icon-pack/png/haze-256.png "stage/$name/haze.png"
           tar -C stage -czf "dist/$name.tar.gz" "$name"
           # Bare binary for in-app updates.
@@ -154,8 +155,9 @@ jobs:
         shell: bash
         run: |
           name="haze-${{ needs.version.outputs.version }}-windows-x64"
-          mkdir -p "dist/$name"
+          mkdir -p "dist/$name/docs"
           cp target/release/haze.exe README.md LICENSE "dist/$name/"
+          cp docs/guide.md "dist/$name/docs/"
           # ffmpeg's libraries go beside haze.exe (LGPL builds, see BtbN/FFmpeg-Builds).
           cp "$FFMPEG_BIN"/*.dll "dist/$name/"
           "dist/$name/haze.exe" help
