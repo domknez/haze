@@ -10,8 +10,11 @@
 //! - [`now_playing`]: media keys and the OS "Now Playing" widget
 //! - [`updates`]: new releases, downloaded in the background
 //! - `fullscreen`: full screen on macOS without the menu bar and the Dock
+//! - [`appkit`]: what haze asks of macOS itself: hiding, the window's place, the Dock
+//!   menu, files opened with haze, Reduce Motion
 
 mod app;
+mod appkit;
 mod browse;
 #[cfg(target_os = "macos")]
 mod fullscreen;
@@ -34,16 +37,20 @@ pub fn run() -> eframe::Result {
     crate::log::to_file();
     log_info!("haze {} starting ({} {})", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH);
     crate::update::clean_up();
+    // As an app on macOS, haze has its icon from its bundle, sharp at every size. An
+    // empty one leaves it be; a bare binary has none.
+    let icon = if appkit::in_bundle() { egui::IconData::default() } else { crate::icon::window_icon() };
     let viewport = egui::ViewportBuilder::default()
         .with_title("haze")
         .with_inner_size(metrics::WINDOW_SIZE)
         .with_min_inner_size(metrics::MIN_WINDOW_SIZE)
         .with_drag_and_drop(true)
-        .with_icon(std::sync::Arc::new(crate::icon::window_icon()));
+        .with_icon(std::sync::Arc::new(icon));
     // The picture under a transparent title bar, traffic lights floating over it.
     #[cfg(target_os = "macos")]
     let viewport = viewport.with_fullsize_content_view(true).with_title_shown(false).with_titlebar_shown(false);
     let options = eframe::NativeOptions { viewport, ..Default::default() };
+    appkit::accept_opened();
     eframe::run_native(
         "haze",
         options,

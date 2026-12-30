@@ -32,6 +32,25 @@ const KEYS: [(Key, fn() -> Act); 16] = [
     (Key::OpenBracket, || Act::PictureDelay(Some(-50))),
 ];
 
+/// Whether ⌘`number` (Ctrl elsewhere) was pressed, consumed. Layouts whose number
+/// row types something else without Shift (French: `'` on 4) go by where the key is,
+/// except for the keys that zoom and those typed with Alt (AltGr).
+fn consume_number(input: &mut egui::InputState, number: Key) -> bool {
+    if input.consume_key(Modifiers::COMMAND, number) {
+        return true;
+    }
+    let before = input.events.len();
+    input.events.retain(|event| {
+        !matches!(event, egui::Event::Key { key, physical_key: Some(place), pressed: true, modifiers, .. }
+            if *place == number
+                && !matches!(key, Key::Plus | Key::Minus | Key::Equals)
+                && !modifiers.shift
+                && !modifiers.alt
+                && modifiers.matches_logically(Modifiers::COMMAND))
+    });
+    input.events.len() != before
+}
+
 /// When the pointer last moved (or a key or the wheel was used), so the panels can
 /// fade out while the picture is watched.
 pub struct Pointer {
@@ -136,7 +155,7 @@ impl App {
         ctx.input_mut(|i| {
             let cmd = Modifiers::COMMAND;
             for (n, tab) in [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5].into_iter().zip(Tab::ALL) {
-                if i.consume_key(cmd, n) {
+                if consume_number(i, n) {
                     acts.push(Act::Tab(tab));
                 }
             }
@@ -222,10 +241,34 @@ impl App {
     /// Files dropped on the window: subtitles for what plays, or playlists to add.
     pub(super) fn dropped_files(&mut self, ctx: &egui::Context) {
         let dropped = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).find(|p| !p.as_os_str().is_empty()));
-        let Some(path) = dropped else { return };
+        if let Some(path) = dropped {
+            self.open_file(&path);
+        }
+    }
+
+    /// Files the system opened with haze (macOS: Finder's Open With, or dropped on
+    /// the Dock icon), one at a time: the next waits while a dialog is open.
+    pub(super) fn opened_files(&mut self, ctx: &egui::Context) {
+        if self.form.is_some() || self.pin.is_some() {
+            return;
+        }
+        if let Some(path) = crate::ui::appkit::next_opened() {
+            crate::ui::appkit::show_app();
+            if self.mini_on() {
+                self.toggle_mini(ctx);
+            }
+            self.panels.settings = None;
+            self.open_file(&path);
+            ctx.request_repaint();
+        }
+    }
+
+    /// Subtitles for what plays, or a playlist to add (the source form opens on it:
+    /// nothing is added before the viewer says so).
+    fn open_file(&mut self, path: &std::path::Path) {
         let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase());
         if matches!(ext.as_deref(), Some("srt" | "vtt")) {
-            self.subtitles_from(&path);
+            self.subtitles_from(path);
         } else {
             self.form = Some(SourceForm::for_file(&path.to_string_lossy()));
         }
@@ -242,6 +285,25 @@ mod tests {
         keys.sort_by_key(|k| k.name());
         keys.dedup();
         assert_eq!(keys.len(), KEYS.len());
+    }
+
+    /// Whether `key`, typed where `place` is on a US keyboard, picks the tab of `number`.
+    fn picks(key: Key, place: Option<Key>, modifiers: Modifiers, number: Key) -> bool {
+        let press = egui::Event::Key { key, physical_key: place, pressed: true, repeat: false, modifiers };
+        let input = egui::RawInput { events: vec![press], ..Default::default() };
+        let mut picked = false;
+        egui::Context::default().run_ui(input, |ui| picked = ui.input_mut(|i| consume_number(i, number))).textures_delta.clear();
+        picked
+    }
+
+    #[test]
+    fn number_keys_work_where_they_type_something_else() {
+        let command = Modifiers::COMMAND;
+        assert!(picks(Key::Num2, None, command, Key::Num2));
+        assert!(picks(Key::Quote, Some(Key::Num4), command, Key::Num4), "⌘4 on a French keyboard");
+        assert!(!picks(Key::Minus, Some(Key::Num6), command, Key::Num6), "zooms out");
+        assert!(!picks(Key::OpenCurlyBracket, Some(Key::Num4), command | Modifiers::ALT, Key::Num4), "typed with AltGr");
+        assert!(!picks(Key::Quote, Some(Key::Num4), Modifiers::NONE, Key::Num4));
     }
 
     #[test]

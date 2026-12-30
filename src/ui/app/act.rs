@@ -349,7 +349,7 @@ impl App {
         if let Some(restart) = self.updates.act(ctx) {
             self.keep_progress();
             crate::update::relaunch(&restart);
-            ctx.send_viewport_cmd(ViewportCommand::Close);
+            self.quit(ctx);
         }
     }
 }
