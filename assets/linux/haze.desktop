@@ -2,7 +2,7 @@
 Type=Application
 Name=haze
 GenericName=IPTV Player
-Comment=Lightweight IPTV player with AirPlay output
+Comment=Lightweight IPTV player for M3U playlists and Xtream Codes, with AirPlay output
 Exec=haze
 Icon=haze
 Terminal=false
