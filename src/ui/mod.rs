@@ -45,8 +45,11 @@ pub fn run() -> eframe::Result {
     // empty one leaves it be; a bare binary has none.
     let icon = if appkit::in_bundle() { egui::IconData::default() } else { crate::icon::window_icon() };
     #[cfg(windows)]
-    if let Err(e) = crate::install::keep_version() {
-        log_warn!("{e}");
+    {
+        if let Err(e) = crate::install::keep_version() {
+            log_warn!("{e}");
+        }
+        crate::install::tidy();
     }
     let viewport = egui::ViewportBuilder::default()
         .with_title("haze")

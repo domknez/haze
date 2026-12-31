@@ -19,6 +19,14 @@ pub const QUIET_ARG: &str = "--quiet";
 const SHORTCUT: &str = "haze.lnk";
 /// Where the zip is unpacked, inside the folder, before its files take their places.
 const UNPACKING: &str = ".haze-setup";
+/// Where the files there were go while the new ones take their places, to be put
+/// back if that fails.
+const PREVIOUS: &str = ".haze-previous";
+/// What uninstalling couldn't delete goes into the temporary folder, under this name.
+const UNINSTALLED: &str = "haze-uninstalled-";
+/// Why a run without a window failed, in the temporary folder: such a program has
+/// nowhere to print to.
+const LOG: &str = "haze-setup.log";
 /// What Windows says when a file is open in a way that keeps it from being written:
 /// a running program's own file, or a DLL it loaded.
 const SHARING_VIOLATION: i32 = 32;
@@ -26,6 +34,7 @@ const SHARING_VIOLATION: i32 = 32;
 /// Install haze from `zip` (the release's Windows zip), or replace the copy that's
 /// there. Returns the installed executable.
 pub fn install(zip: &[u8], desktop: bool) -> Result<PathBuf, String> {
+    tidy();
     let folder = folder()?;
     let exe = place(zip, &folder)?;
     sys::shortcut(&sys::known_folder(sys::Known::StartMenu)?.join(SHORTCUT), &exe).map_err(|e| format!("Start menu entry: {e}"))?;
@@ -37,21 +46,53 @@ pub fn install(zip: &[u8], desktop: bool) -> Result<PathBuf, String> {
 }
 
 /// Take haze off this computer. Settings, sources, logins and recordings stay.
+///
+/// Once haze.exe is gone, the shortcuts and the entry in the list of installed apps
+/// go too, even if some other file or the folder itself stays (another program may
+/// be looking into it). While haze.exe is still there, they stay, to try again.
 pub fn uninstall() -> Result<(), String> {
     let folder = folder()?;
     if !folder.join(EXE).exists() {
         return Err("haze isn't installed".into());
     }
+    // Not from inside the folder, or it couldn't be removed.
+    let _ = std::env::set_current_dir(std::env::temp_dir());
     // A running program, as this one is, can't delete its own files, only move them.
-    // Moved to the temporary folder, they stay there until Windows cleans it up.
-    let aside = std::env::temp_dir().join(format!("haze-uninstalled-{:016x}", fastrand::u64(..)));
-    clear(&folder, &aside)?;
+    // Moved to the temporary folder, they go the next time haze is installed or
+    // starts (`tidy`), or when Windows cleans that folder up.
+    let aside = std::env::temp_dir().join(format!("{UNINSTALLED}{:016x}", fastrand::u64(..)));
+    let left = clear(&folder, &aside);
+    if folder.join(EXE).exists() {
+        return Err(left.err().unwrap_or_else(|| "haze.exe couldn't be removed".into()));
+    }
     for known in [sys::Known::StartMenu, sys::Known::Desktop] {
         if let Ok(dir) = sys::known_folder(known) {
             let _ = std::fs::remove_file(dir.join(SHORTCUT));
         }
     }
-    sys::unregister().map_err(|e| format!("list of installed apps: {e}"))
+    sys::unregister().map_err(|e| format!("list of installed apps: {e}"))?;
+    if let Err(e) = left {
+        note(&format!("uninstalled, but left behind: {e}"));
+    }
+    Ok(())
+}
+
+/// Remove what earlier uninstalls had to leave in the temporary folder.
+pub fn tidy() {
+    let temp = std::env::temp_dir();
+    let left = std::fs::read_dir(&temp).into_iter().flatten().filter_map(Result::ok);
+    for entry in left.filter(|e| e.file_name().to_string_lossy().starts_with(UNINSTALLED)) {
+        let _ = std::fs::remove_dir_all(entry.path());
+    }
+}
+
+/// Write why something failed where it can be read later ([`LOG`]).
+pub fn note(what: &str) {
+    use std::io::Write;
+    let log = std::fs::OpenOptions::new().create(true).append(true).open(std::env::temp_dir().join(LOG));
+    if let Ok(mut log) = log {
+        let _ = writeln!(log, "haze {}: {what}", env!("CARGO_PKG_VERSION"));
+    }
 }
 
 /// The version of the haze that's installed, if one is ("" when it doesn't say).
@@ -60,15 +101,22 @@ pub fn installed() -> Option<String> {
     exe.exists().then(|| sys::file_version(&exe).unwrap_or_default())
 }
 
-/// After an update from inside haze: show the new version in the list of installed
-/// apps too. Does nothing in a copy that wasn't installed.
+/// As haze starts: show its version and size in the list of installed apps, which
+/// fall behind when it updates itself. Does nothing in a copy that wasn't installed.
 pub fn keep_version() -> Result<(), String> {
+    note_version(env!("CARGO_PKG_VERSION"))
+}
+
+/// After `version` was put in place of the running haze (`haze self-update`): the
+/// list of installed apps shows it. Does nothing in a copy that wasn't installed.
+pub fn note_version(version: &str) -> Result<(), String> {
     let here = std::env::current_exe().and_then(|p| p.canonicalize()).ok();
-    let installed = folder().ok().and_then(|f| f.join(EXE).canonicalize().ok());
+    let folder = folder()?;
+    let installed = folder.join(EXE).canonicalize().ok();
     if here.is_none() || here != installed {
         return Ok(());
     }
-    sys::set_version(env!("CARGO_PKG_VERSION")).map_err(|e| format!("list of installed apps: {e}"))
+    sys::set_version(version, folder_size(&folder)).map_err(|e| format!("list of installed apps: {e}"))
 }
 
 /// `a` is a newer `major.minor.patch` than `b`.
@@ -139,39 +187,64 @@ fn flatten(dir: &Path) -> Result<(), String> {
     if dir.join(EXE).is_file() { Ok(()) } else { Err("there's no haze.exe in it".into()) }
 }
 
-/// Each file in `new` takes the place of its namesake in `folder`; whatever else is
-/// in `folder` goes (an older version's DLLs, what an update left), apart from `new`.
+/// The files in `new` take the place of everything in `folder` (an older version,
+/// its DLLs, what an update left), apart from `new` itself. What was there is moved
+/// aside first and put back if anything fails, so the folder ends up with one whole
+/// version or the other.
 fn take_places(new: &Path, folder: &Path) -> Result<(), String> {
-    let files = |dir: &Path| -> Result<Vec<PathBuf>, String> {
+    let entries = |dir: &Path| -> Result<Vec<PathBuf>, String> {
         Ok(std::fs::read_dir(dir).map_err(|e| e.to_string())?.filter_map(Result::ok).map(|e| e.path()).collect())
     };
-    let incoming = files(new)?;
-    let names: Vec<_> = incoming.iter().filter_map(|p| p.file_name().map(ToOwned::to_owned)).collect();
-    for path in files(folder)? {
-        if path == new || path.file_name().is_some_and(|n| names.iter().any(|m| m == n)) {
-            continue;
+    let previous = folder.join(PREVIOUS);
+    let _ = std::fs::remove_dir_all(&previous);
+    std::fs::create_dir_all(&previous).map_err(|e| e.to_string())?;
+    let old: Vec<PathBuf> = entries(folder)?.into_iter().filter(|p| p != new && p != &previous).collect();
+    let mut moved = Vec::new();
+    let mut placed = Vec::new();
+    let swapped = (|| {
+        for path in &old {
+            let Some(name) = path.file_name() else { continue };
+            std::fs::rename(path, previous.join(name)).map_err(|e| format!("moving {} aside: {e}", name.display()))?;
+            moved.push(name.to_owned());
         }
-        let _ = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+        for path in entries(new)? {
+            let Some(name) = path.file_name() else { continue };
+            std::fs::rename(&path, folder.join(name)).map_err(|e| format!("putting {} in place: {e}", name.display()))?;
+            placed.push(name.to_owned());
+        }
+        Ok(())
+    })();
+    if swapped.is_err() {
+        for name in placed {
+            let _ = std::fs::rename(folder.join(&name), new.join(&name));
+        }
+        for name in moved {
+            let _ = std::fs::rename(previous.join(&name), folder.join(&name));
+        }
     }
-    for path in incoming {
-        let Some(name) = path.file_name() else { continue };
-        std::fs::rename(&path, folder.join(name)).map_err(|e| e.to_string())?;
-    }
-    Ok(())
+    let _ = std::fs::remove_dir_all(&previous);
+    swapped
 }
 
 /// Empty `folder` and remove it. What can't be deleted (this running program, the
-/// DLLs it loaded) is moved into `aside` instead.
+/// DLLs it loaded) is moved into `aside` instead. Goes on past what it can't remove,
+/// and says what that was.
 fn clear(folder: &Path, aside: &Path) -> Result<(), String> {
+    let mut left = Vec::new();
     for entry in std::fs::read_dir(folder).map_err(|e| e.to_string())?.filter_map(Result::ok) {
         let path = entry.path();
         let gone = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
         if gone.is_err() {
-            std::fs::create_dir_all(aside).map_err(|e| e.to_string())?;
-            std::fs::rename(&path, aside.join(entry.file_name())).map_err(|e| format!("removing {}: {e}", entry.file_name().display()))?;
+            let moved = std::fs::create_dir_all(aside).and_then(|()| std::fs::rename(&path, aside.join(entry.file_name())));
+            if let Err(e) = moved {
+                left.push(format!("{}: {e}", entry.file_name().display()));
+            }
         }
     }
-    std::fs::remove_dir(folder).map_err(|e| format!("removing {}: {e}", folder.display()))
+    if let Err(e) = std::fs::remove_dir(folder) {
+        left.push(format!("{}: {e}", folder.display()));
+    }
+    if left.is_empty() { Ok(()) } else { Err(left.join("; ")) }
 }
 
 /// How big the installed files are, in KiB, for the list of installed apps.
@@ -228,10 +301,9 @@ mod sys {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
             let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+            // No working folder: haze running from inside its own would keep it from
+            // being removed.
             link.SetPath(&HSTRING::from(target))?;
-            if let Some(dir) = target.parent() {
-                link.SetWorkingDirectory(&HSTRING::from(dir))?;
-            }
             link.cast::<IPersistFile>()?.Save(&HSTRING::from(at), true)
         }
     }
@@ -257,7 +329,7 @@ mod sys {
     pub fn register(exe: &Path, size_kib: u32) -> windows::core::Result<()> {
         let path = exe.display();
         set_text("DisplayName", "haze")?;
-        set_version(env!("CARGO_PKG_VERSION"))?;
+        set_version(env!("CARGO_PKG_VERSION"), size_kib)?;
         set_text("DisplayIcon", &path.to_string())?;
         set_text("Publisher", "domknez")?;
         set_text("URLInfoAbout", env!("CARGO_PKG_REPOSITORY"))?;
@@ -266,13 +338,13 @@ mod sys {
         }
         set_text("UninstallString", &format!("\"{path}\" {}", super::UNINSTALL_ARG))?;
         set_text("QuietUninstallString", &format!("\"{path}\" {} {}", super::UNINSTALL_ARG, super::QUIET_ARG))?;
-        set_number("EstimatedSize", size_kib)?;
         set_number("NoModify", 1)?;
         set_number("NoRepair", 1)
     }
 
-    pub fn set_version(version: &str) -> windows::core::Result<()> {
-        set_text("DisplayVersion", version)
+    pub fn set_version(version: &str, size_kib: u32) -> windows::core::Result<()> {
+        set_text("DisplayVersion", version)?;
+        set_number("EstimatedSize", size_kib)
     }
 
     pub fn unregister() -> windows::core::Result<()> {
@@ -333,7 +405,7 @@ mod sys {
     pub fn register(_: &Path, _: u32) -> Result<(), &'static str> {
         Err(ONLY_WINDOWS)
     }
-    pub fn set_version(_: &str) -> Result<(), &'static str> {
+    pub fn set_version(_: &str, _: u32) -> Result<(), &'static str> {
         Err(ONLY_WINDOWS)
     }
     pub fn unregister() -> Result<(), &'static str> {
@@ -388,6 +460,24 @@ mod tests {
         std::fs::remove_dir(&new).unwrap();
         assert_eq!(listed(&folder), ["LICENSE", "avcodec-62.dll", "haze.exe"]);
         assert_eq!(std::fs::read_to_string(folder.join("haze.exe")).unwrap(), "new");
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_new_version_that_cant_be_put_in_place_leaves_the_old_one() {
+        let folder = scratch("rollback");
+        write(&folder, &[("haze.exe", "old"), ("avcodec-61.dll", "old")]);
+        let new = folder.join(UNPACKING);
+        std::fs::create_dir_all(&new).unwrap();
+        // A file named like the folder the old version waits in can't be put in its
+        // place, which then holds files: the swap fails partway, whatever the order.
+        write(&new, &[("haze.exe", "new"), ("swscale-9.dll", "new"), (PREVIOUS, "in the way")]);
+        assert!(take_places(&new, &folder).is_err());
+        let read = |name: &str| std::fs::read_to_string(folder.join(name)).ok();
+        assert_eq!(read("haze.exe").as_deref(), Some("old"));
+        assert_eq!(read("avcodec-61.dll").as_deref(), Some("old"));
+        std::fs::remove_dir_all(&new).unwrap();
+        assert_eq!(listed(&folder), ["avcodec-61.dll", "haze.exe"], "the old version, whole");
         std::fs::remove_dir_all(folder).unwrap();
     }
 

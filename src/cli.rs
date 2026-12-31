@@ -97,7 +97,13 @@ fn self_update() -> bool {
     };
     let progress = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
     match crate::update::install(&release, &progress) {
-        Ok(_) => println!("installed haze {}", release.version),
+        Ok(_) => {
+            println!("installed haze {}", release.version);
+            #[cfg(windows)]
+            if let Err(e) = crate::install::note_version(&release.version) {
+                eprintln!("{e}");
+            }
+        }
         Err(e) => {
             eprintln!("update failed: {e}");
             return false;

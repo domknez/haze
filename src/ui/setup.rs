@@ -62,6 +62,7 @@ pub fn uninstall(quiet: bool) -> bool {
 fn quietly(done: Result<(), String>) {
     if let Err(e) = done {
         eprintln!("haze: {e}");
+        install::note(&e);
         std::process::exit(1);
     }
 }
@@ -185,6 +186,7 @@ impl eframe::App for Setup {
             self.step = match result {
                 Ok(exe) => Step::Done(exe),
                 Err(e) => {
+                    install::note(&e);
                     self.error = Some(e);
                     Step::Ask
                 }

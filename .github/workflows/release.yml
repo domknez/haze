@@ -183,9 +183,12 @@ jobs:
           $exe = "$folder\haze.exe"
           $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\haze.lnk"
           $entry = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\haze"
+          # Windowless programs print nowhere: why one failed is in this log.
+          $log = "$env:TEMP\haze-setup.log"
+          function Fail($what) { if (Test-Path $log) { Get-Content $log }; throw $what }
           foreach ($time in 1, 2) {
             $run = Start-Process "dist\$name-setup.exe" -ArgumentList "--quiet" -Wait -PassThru
-            if ($run.ExitCode) { throw "installing failed (run $time)" }
+            if ($run.ExitCode) { Fail "installing failed (run $time)" }
           }
           if ((Get-FileHash $exe).Hash -ne (Get-FileHash "dist\$name\haze.exe").Hash) { throw "another haze.exe was installed" }
           $dlls = (Get-ChildItem "dist\$name\*.dll").Name
@@ -197,7 +200,8 @@ jobs:
           if ($command -ne "`"$exe`" --uninstall") { throw "Windows would uninstall with: $command" }
           if ((Get-ItemProperty $entry).DisplayVersion -ne $version) { throw "listed as another version" }
           $run = Start-Process $exe -ArgumentList "--uninstall", "--quiet" -Wait -PassThru
-          if ($run.ExitCode) { throw "uninstalling failed" }
+          if ($run.ExitCode) { Fail "uninstalling failed" }
+          if (Test-Path $log) { Get-Content $log }
           foreach ($left in $folder, $menu, $entry) { if (Test-Path $left) { throw "left behind: $left" } }
       - uses: actions/upload-artifact@v7
         with:
