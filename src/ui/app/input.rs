@@ -253,7 +253,7 @@ impl App {
             return;
         }
         if let Some(path) = crate::ui::appkit::next_opened() {
-            crate::ui::appkit::show_app();
+            self.show_window(ctx);
             if self.mini_on() {
                 self.toggle_mini(ctx);
             }

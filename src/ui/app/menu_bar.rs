@@ -286,7 +286,7 @@ impl App {
         log_debug!("menu: {pick:?}");
         match pick {
             Pick::Close => self.close_window(ctx),
-            Pick::Show => appkit::show_app(),
+            Pick::Show => self.show_window(ctx),
             // egui reads the clipboard for it.
             Pick::Paste => ctx.send_viewport_cmd(ViewportCommand::RequestPaste),
             Pick::About => {
@@ -320,8 +320,7 @@ impl App {
 
     /// The full window on screen, where the settings and dialogs show.
     fn full_window(&mut self, ctx: &egui::Context) {
-        appkit::show_app();
-        ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
+        self.show_window(ctx);
         if self.mini_on() {
             self.toggle_mini(ctx);
         }

@@ -175,6 +175,10 @@ pub struct App {
     place: Option<egui::Rect>,
     /// The window is where it should open next time (not mini, not full screen).
     place_kept: bool,
+    /// The window was closed (macOS), at this pass, and hasn't been drawn since.
+    closed: Option<u64>,
+    /// Wakes the app while its window isn't drawn.
+    ticker: window::Ticker,
 }
 
 impl App {
@@ -242,6 +246,8 @@ impl App {
             quitting: false,
             place: None,
             place_kept: false,
+            closed: None,
+            ticker: window::Ticker::default(),
         };
         if let Some(i) = active {
             app.switch_source(ctx, i, None);
@@ -367,30 +373,39 @@ impl eframe::App for App {
     }
 
     /// Every frame, also while the window is hidden or covered (when `ui` isn't).
+    ///
+    /// Everything that comes with time or from outside the window is done here, so
+    /// it goes on with the window closed (macOS), minimized or covered: recordings
+    /// from the guide, reminders, the sleep timer, refreshes, the phone remote, the
+    /// menus and the Dock menu, files opened with haze.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         style::set_still(ctx, super::appkit::reduce_motion());
         self.close_tick(ctx);
+        #[cfg(target_os = "macos")]
+        self.menu_bar_tick(ctx);
+        self.poll(ctx);
+        self.settle_mini(ctx);
+        self.dial_tick(ctx);
+        self.opened_files(ctx);
+        self.tick_unseen(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         log_trace!("frame {}: {:?}", ctx.cumulative_pass_nr(), ctx.repaint_causes());
-        #[cfg(target_os = "macos")]
-        {
-            self.menu_bar_tick(&ctx);
-            self.menu_bar_input(&ctx);
+        // Drawn again after it was closed (not in the pass that closed it).
+        if self.closed.is_some_and(|at| ctx.cumulative_pass_nr() > at) {
+            self.closed = None;
         }
+        #[cfg(target_os = "macos")]
+        self.menu_bar_input(&ctx);
         self.keep_place(&ctx);
         self.sync_appearance(&ctx);
         self.logos.begin_frame();
-        self.poll(&ctx);
-        self.settle_mini(&ctx);
         self.pointer.track(&ctx);
         let mut acts = Vec::new();
         self.shortcuts(&ctx, &mut acts);
-        self.dial_tick(&ctx);
         self.dropped_files(&ctx);
-        self.opened_files(&ctx);
         self.refresh_list();
 
         let screen = egui::CentralPanel::default()
