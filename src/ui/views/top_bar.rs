@@ -85,6 +85,7 @@ impl App {
         let on = self.browse.tab == tab;
         let g = ui.painter().layout_no_wrap(tab.label().into(), typography::control(), p.text);
         let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 24.0, 30.0), Sense::click());
+        widgets::choice_named(&resp, tab.label(), on);
         if on || resp.hovered() {
             ui.painter().rect_filled(r, CornerRadius::same(9), if on { p.hl_strong } else { p.hl });
         }
@@ -95,8 +96,9 @@ impl App {
     fn source_pill(&self, ui: &mut egui::Ui) -> egui::Response {
         let p = colors();
         let (name, tag) = self.source().map_or(("No source".to_string(), ""), |s| (s.name.clone(), s.tag()));
-        let g = ui.painter().layout_no_wrap(name, typography::control(), p.text);
+        let g = ui.painter().layout_no_wrap(name.clone(), typography::control(), p.text);
         let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 74.0, 32.0), Sense::click());
+        widgets::button_named(&resp, &format!("Source: {name}"));
         ui.painter().rect_filled(r, CornerRadius::same(metrics::CONTROL_RADIUS), if resp.hovered() { p.hl_strong } else { p.hl });
         let tag_rect = widgets::tag(ui.painter(), pos2(r.left() + 7.0, r.center().y), tag, p.accent, p.on_accent);
         ui.painter().galley(pos2(tag_rect.right() + 8.0, r.center().y - g.size().y / 2.0), g, p.text);

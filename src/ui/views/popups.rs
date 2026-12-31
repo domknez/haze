@@ -127,6 +127,7 @@ impl App {
         for (i, s) in self.sources.iter().enumerate() {
             let on = self.active == Some(i);
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), Sense::click());
+            widgets::choice_named(&resp, &widgets::all_said(&[&s.name, &s.detail()]), on);
             if on || resp.hovered() {
                 ui.painter().rect_filled(r, CornerRadius::same(10), if on { p.hl_strong } else { p.hl });
             }
@@ -148,6 +149,8 @@ impl App {
             let remove = Rect::from_center_size(pos2(r.right() - 16.0, r.center().y), vec2(24.0, 24.0));
             let edit_resp = ui.interact(edit, ui.scope_id().with(("edit", i)), Sense::click()).on_hover_text("Edit");
             let remove_resp = ui.interact(remove, ui.scope_id().with(("remove", i)), Sense::click()).on_hover_text("Remove");
+            widgets::button_named(&edit_resp, &format!("Edit {}", s.name));
+            widgets::button_named(&remove_resp, &format!("Remove {}", s.name));
             if resp.hovered() || edit_resp.hovered() || remove_resp.hovered() {
                 icons::paint(ui.painter(), edit.shrink(5.0), Icon::Edit, if edit_resp.hovered() { p.text } else { p.dim });
                 icons::paint(ui.painter(), remove.shrink(5.0), Icon::Trash, if remove_resp.hovered() { p.danger } else { p.dim });
@@ -335,6 +338,7 @@ impl App {
         let (take_back, tip) = if since.is_some() { (Icon::Stop, "Stop recording") } else { (Icon::Trash, "Remove") };
         let remove = Rect::from_center_size(pos2(row.right() - 16.0, row.center().y), vec2(24.0, 24.0));
         let remove_resp = ui.interact(remove, ui.scope_id().with(("take-back", n)), Sense::click()).on_hover_text(tip);
+        widgets::button_named(&remove_resp, &format!("{tip}: {}", plan.title));
         if resp.hovered() || remove_resp.hovered() || since.is_some() {
             icons::paint(ui.painter(), remove.shrink(5.0), take_back, if remove_resp.hovered() { p.danger } else { p.dim });
         }
@@ -396,6 +400,7 @@ fn menu_row(ui: &mut egui::Ui, icon: Icon, title: &str, sub: Option<&str>, on: b
     let p = colors();
     let h = if sub.is_some() { 44.0 } else { 34.0 };
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::click());
+    widgets::choice_named(&resp, &widgets::all_said(&[title, sub.unwrap_or_default()]), on);
     if on || resp.hovered() {
         ui.painter().rect_filled(r, CornerRadius::same(10), if on { p.hl_strong } else { p.hl });
     }

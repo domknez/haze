@@ -168,6 +168,7 @@ impl SourceForm {
         // Scrim: a click outside the dialog closes it.
         egui::Area::new(egui::Id::unique("form-scrim")).order(egui::Order::Middle).fixed_pos(screen.min).show(ctx, |ui| {
             let (rect, resp) = ui.allocate_exact_size(screen.size(), Sense::click());
+            widgets::button_named(&resp, "Close");
             ui.painter().rect_filled(rect, 0.0, p.scrim);
             if resp.clicked() && !self.check.is_loading() {
                 close = true;
@@ -245,6 +246,7 @@ impl SourceForm {
             let r = Rect::from_min_size(rect.min + vec2(3.0 + i as f32 * w, 3.0), vec2(w, 30.0));
             let resp = ui.interact(r, ui.scope_id().with(("mode", i)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
             let on = self.mode == mode;
+            widgets::choice_named(&resp, label, on);
             if on {
                 ui.painter().rect_filled(r, CornerRadius::same(10), p.accent);
             } else if resp.hovered() {
@@ -372,6 +374,7 @@ impl SourceForm {
                 for list in lists {
                     let on = self.free.picked == Some(list);
                     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click());
+                    widgets::choice_named(&resp, list.name(), on);
                     if on || resp.hovered() {
                         ui.painter().rect_filled(r, CornerRadius::same(8), if on { p.hl_strong } else { p.hl });
                     }

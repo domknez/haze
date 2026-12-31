@@ -47,6 +47,12 @@ apple-native-keyring-store = { version = "1", features = ["keychain"] }
 # that hides the menu bar.
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo", "NSString"] }
+# The menus at the top of the screen and on the Dock icon.
+muda = { version = "0.17", default-features = false }
+# Files the system opens with haze arrive before its window does (see ui/appkit.rs).
+block2 = { version = "0.6", default-features = false, features = ["alloc"] }
+# VoiceOver reads haze's window through AccessKit.
+eframe = { version = "0.37", default-features = false, features = ["accesskit"] }
 
 [target.'cfg(unix)'.dependencies]
 # Thread priority on macOS; the local time zone for guide times everywhere.

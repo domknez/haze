@@ -69,6 +69,24 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <string>_raop._tcp</string>
     <string>_dacp._tcp</string>
   </array>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>Playlist</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>public.m3u-playlist</string>
+        <string>com.apple.mpegurl</string>
+      </array>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>m3u</string>
+        <string>m3u8</string>
+      </array>
+    </dict>
+  </array>
   <key>NSHumanReadableCopyright</key><string>MIT License. Free and open source.</string>
 </dict>
 </plist>

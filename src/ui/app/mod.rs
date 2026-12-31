@@ -9,6 +9,8 @@
 mod act;
 mod dial;
 mod input;
+#[cfg(target_os = "macos")]
+mod menu_bar;
 mod mini;
 mod multi;
 mod phone;
@@ -22,6 +24,7 @@ mod snapshot;
 mod sources;
 mod stats;
 mod transfer;
+mod window;
 
 pub use super::browse::Tab;
 pub use super::session::Playing;
@@ -163,11 +166,26 @@ pub struct App {
     transfer: Load<transfer::Moved>,
     /// Held while programmes are recorded, so the computer doesn't sleep.
     awake_recording: Option<crate::awake::Awake>,
+    /// The menus at the top of the screen.
+    #[cfg(target_os = "macos")]
+    menu_bar: Option<menu_bar::MenuBar>,
+    /// haze was told to quit, not only to close its window.
+    quitting: bool,
+    /// Where the window was last saved to be.
+    place: Option<egui::Rect>,
+    /// The window is where it should open next time (not mini, not full screen).
+    place_kept: bool,
+    /// The window was closed (macOS), at this pass, and hasn't been drawn since.
+    closed: Option<u64>,
+    /// Wakes the app while its window isn't drawn.
+    ticker: window::Ticker,
 }
 
 impl App {
     pub fn new(cc: &eframe::CreationContext) -> App {
         let ctx = &cc.egui_ctx;
+        super::appkit::restore_place();
+        super::appkit::wake_for_opened(ctx);
         style::install_fonts(ctx);
         let prefs = Prefs::load();
         let sources = library::load_sources();
@@ -223,6 +241,13 @@ impl App {
             applied_dark: None,
             remotes: Remotes::start(cc),
             upgrades: std::sync::mpsc::channel(),
+            #[cfg(target_os = "macos")]
+            menu_bar: menu_bar::MenuBar::start(ctx),
+            quitting: false,
+            place: None,
+            place_kept: false,
+            closed: None,
+            ticker: window::Ticker::default(),
         };
         if let Some(i) = active {
             app.switch_source(ctx, i, None);
@@ -341,19 +366,45 @@ impl eframe::App for App {
         // haze is back.
         self.taped.clear();
         self.updates.apply_on_exit();
+        // A move alone doesn't always draw a frame, where the place is kept.
+        if self.place_kept {
+            super::appkit::save_place();
+        }
+    }
+
+    /// Every frame, also while the window is hidden or covered (when `ui` isn't).
+    ///
+    /// Everything that comes with time or from outside the window is done here, so
+    /// it goes on with the window closed (macOS), minimized or covered: recordings
+    /// from the guide, reminders, the sleep timer, refreshes, the phone remote, the
+    /// menus and the Dock menu, files opened with haze.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        style::set_still(ctx, super::appkit::reduce_motion());
+        self.close_tick(ctx);
+        #[cfg(target_os = "macos")]
+        self.menu_bar_tick(ctx);
+        self.poll(ctx);
+        self.settle_mini(ctx);
+        self.dial_tick(ctx);
+        self.opened_files(ctx);
+        self.tick_unseen(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         log_trace!("frame {}: {:?}", ctx.cumulative_pass_nr(), ctx.repaint_causes());
+        // Drawn again after it was closed (not in the pass that closed it).
+        if self.closed.is_some_and(|at| ctx.cumulative_pass_nr() > at) {
+            self.closed = None;
+        }
+        #[cfg(target_os = "macos")]
+        self.menu_bar_input(&ctx);
+        self.keep_place(&ctx);
         self.sync_appearance(&ctx);
         self.logos.begin_frame();
-        self.poll(&ctx);
-        self.settle_mini(&ctx);
         self.pointer.track(&ctx);
         let mut acts = Vec::new();
         self.shortcuts(&ctx, &mut acts);
-        self.dial_tick(&ctx);
         self.dropped_files(&ctx);
         self.refresh_list();
 

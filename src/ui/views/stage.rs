@@ -108,6 +108,7 @@ impl App {
         let mini = self.mini_on();
         // The mini window has no title bar: it moves by the picture.
         let resp = ui.interact(area, ui.scope_id().with("stage"), if mini { Sense::click_and_drag() } else { Sense::click() });
+        widgets::button_named(&resp, "Picture");
         if resp.drag_started() {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
         }
@@ -214,6 +215,7 @@ impl App {
                 widgets::spinner(ui, r.center(), 14.0, p.accent);
             }
             let resp = ui.interact(r, ui.scope_id().with(("tile", key)), Sense::click());
+            widgets::choice_named(&resp, &self.channel(key).map(|c| c.name.clone()).unwrap_or_default(), focused);
             if resp.double_clicked() {
                 acts.push(Act::Solo(key.clone()));
             } else if resp.clicked() && !focused {
@@ -238,6 +240,7 @@ impl App {
                 let corner = if big { r.right_top() + vec2(-metrics::GAP, metrics::TOP_BAR + metrics::GAP * 2.0) } else { r.right_top() };
                 let close = Rect::from_center_size(corner + vec2(-22.0, 22.0), vec2(28.0, 28.0));
                 let x = ui.interact(close, ui.scope_id().with(("tile-close", key)), Sense::click());
+                widgets::button_named(&x, "Stop this channel");
                 ui.painter().circle_filled(close.center(), 14.0, if x.hovered() { p.glass_strong } else { Color32::from_black_alpha(120) });
                 crate::ui::icons::paint(ui.painter(), close.shrink(9.0), Icon::Close, if x.hovered() { p.text } else { p.on_video });
                 if x.on_hover_text("Stop this channel").clicked() {
@@ -342,6 +345,7 @@ impl App {
                             36.0,
                             p.text,
                             p.glass_strong.to_opaque(),
+                            if paused { "Play" } else { "Pause" },
                         )
                         .clicked()
                         {
@@ -411,6 +415,7 @@ impl App {
                         let galley = widgets::ellipsize(ui, &text, typography::small_strong(), p.text, 280.0);
                         let size = vec2(galley.size().x + 52.0, 30.0);
                         let (r, resp) = ui.allocate_exact_size(size, Sense::click());
+                        widgets::button_named(&resp, &format!("{text}, {tip}"));
                         let fill = if resp.hovered() { p.glass_strong.to_opaque() } else { p.glass_strong };
                         ui.painter().rect_filled(r, egui::CornerRadius::same(15), fill);
                         ui.painter().circle_filled(egui::pos2(r.left() + 16.0, r.center().y), 5.0, p.danger);

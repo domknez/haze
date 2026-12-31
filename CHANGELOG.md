@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- macOS: menus at the top of the screen: haze (About, Settings, Check for Updates),
+  File, Edit, View, Playback, Window and Help, and a Dock menu with play/pause, next
+  and previous channel, back to live and mute. `⌃⌘F` makes the window full screen,
+  `⌘M` minimizes it
+- macOS: the red button (and `⌘W`) closes the window and stops what plays, and haze
+  stays in the Dock with its sources and guide loaded, as Mac video players do; the
+  Dock icon (or `⌘N`) brings the window back, `⌘Q` quits. A recording of the channel
+  that played is finished; programmes recorded from the guide go on
+- macOS: the window opens where it was and as big as it was, and the Dock icon is
+  sharp at any size
+- macOS: M3U playlists open with haze from Finder (*Open With*, or dropped on the Dock
+  icon): the source form opens on them
+- macOS: VoiceOver reads and works haze's controls: buttons, channels, groups, menus,
+  settings, and the volume and position, which it moves in steps. With *Reduce motion*
+  on in System Settings, nothing slides or fades
+- Fixed: `⌘1` to `⌘5` did nothing on a French keyboard, where those keys type other
+  characters. They now pick their tab on such layouts too (Ctrl on Windows and Linux)
+
 ## 0.1.24 (2026-12-24)
 
 - Guide times (Settings → Sources): move a source's guide in half hours when its

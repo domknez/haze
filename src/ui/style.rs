@@ -193,6 +193,21 @@ pub fn install_fonts(ctx: &egui::Context) {
     ctx.set_fonts(fonts);
 }
 
+/// Hold still or not (macOS's Reduce Motion): with `still`, nothing eases, fades or
+/// glides into place.
+pub fn set_still(ctx: &egui::Context, still: bool) {
+    if still == (ctx.global_style().animation_time == 0.0) {
+        return;
+    }
+    let default = egui::Style::default();
+    let (time, scroll) =
+        if still { (0.0, egui::style::ScrollAnimation::none()) } else { (default.animation_time, default.scroll_animation) };
+    ctx.all_styles_mut(|s| {
+        s.animation_time = time;
+        s.scroll_animation = scroll;
+    });
+}
+
 pub fn apply(ctx: &egui::Context, dark: bool) {
     IS_DARK.store(dark, Ordering::Relaxed);
     let theme = if dark { egui::Theme::Dark } else { egui::Theme::Light };

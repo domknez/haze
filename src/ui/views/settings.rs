@@ -175,6 +175,7 @@ impl App {
         for (i, s) in self.sources.iter().enumerate() {
             let on = self.active == Some(i);
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 54.0), Sense::click());
+            widgets::choice_named(&resp, &widgets::all_said(&[&s.name, &s.detail()]), on);
             if on || resp.hovered() {
                 ui.painter().rect_filled(r, CornerRadius::same(10), if on { p.hl_strong } else { p.hl });
             }
@@ -426,6 +427,7 @@ fn nav(ui: &mut egui::Ui, page: Page, acts: &mut Vec<Act>) {
     for pg in Page::ALL {
         let on = pg == page;
         let (r, resp) = ui.allocate_exact_size(vec2(NAV, 34.0), Sense::click());
+        widgets::choice_named(&resp, pg.label(), on);
         let text = if on {
             ui.painter().rect_filled(r, CornerRadius::same(8), p.text);
             p.backdrop
@@ -453,7 +455,7 @@ fn keys_page(ui: &mut egui::Ui) {
     let p = colors();
     // ⌘ on macOS, Ctrl elsewhere.
     let cmd = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" };
-    let groups: [(&str, Vec<(String, &str)>); 3] = [
+    let mut groups: Vec<(&str, Vec<(String, &str)>)> = vec![
         (
             "Watching",
             vec![
@@ -492,6 +494,19 @@ fn keys_page(ui: &mut egui::Ui) {
             ],
         ),
     ];
+    if cfg!(target_os = "macos") {
+        groups.push((
+            "Window",
+            vec![
+                ("⌃⌘F".into(), "Full screen"),
+                ("⌘W".into(), "Close the window: playing stops, haze stays in the Dock"),
+                ("⌘N".into(), "Bring the window back"),
+                ("⌘M".into(), "Minimize"),
+                ("⌘H".into(), "Hide haze"),
+                ("⌘Q".into(), "Quit"),
+            ],
+        ));
+    }
     for (title, keys) in groups {
         section(ui, title);
         for (k, what) in keys {
@@ -545,6 +560,7 @@ fn text_row(ui: &mut egui::Ui, title: &str, detail: &str) {
 fn switch_row(ui: &mut egui::Ui, title: &str, detail: &str, on: bool) -> bool {
     let p = colors();
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::click());
+    widgets::switch_named(&resp, &widgets::all_said(&[title, detail]), on);
     if resp.hovered() {
         ui.painter().rect_filled(r, CornerRadius::same(10), p.hl);
     }
@@ -568,6 +584,7 @@ fn button_row(ui: &mut egui::Ui, title: &str, detail: &str, label: &str, strong:
         Rect::from_min_size(pos2(r.right() - 10.0 - galley.size().x - 28.0, r.center().y - 15.0), vec2(galley.size().x + 28.0, 30.0));
     row_text(ui, r, title, detail, button.width() + 10.0);
     let resp = ui.interact(button, ui.scope_id().with(("button", title)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    widgets::button_named(&resp, &format!("{label}: {title}"));
     let fill = match (strong, resp.hovered()) {
         (true, h) => {
             if h {
@@ -608,6 +625,7 @@ fn version_pill(ui: &mut egui::Ui, text: &str) {
 fn link_row(ui: &mut egui::Ui, icon: Icon, title: &str, shown: &str, url: &str) {
     let p = colors();
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
+    widgets::button_named(&resp, title);
     let resp = resp.on_hover_text(url).on_hover_cursor(egui::CursorIcon::PointingHand);
     let painter = ui.painter();
     if resp.hovered() {
@@ -675,6 +693,7 @@ fn guide_times_row(ui: &mut egui::Ui, detail: &str, shift: i32) -> Option<i32> {
         picked = Some(shift + GUIDE_STEP);
     }
     let value = ui.interact(slot, ui.scope_id().with("guide-times-value"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    widgets::button_named(&value, &format!("Guide times: {}", shift_text(shift)));
     let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&value));
     ui.painter().rect_filled(slot, CornerRadius::same(8), if value.hovered() || open { p.hl_strong } else { p.hl });
     let text = ui.painter().layout_no_wrap(shift_text(shift), typography::small_strong(), p.text);
@@ -703,6 +722,7 @@ fn guide_times_row(ui: &mut egui::Ui, detail: &str, shift: i32) -> Option<i32> {
 fn small_button(ui: &egui::Ui, r: Rect, salt: (&str, usize), icon: Icon, tip: &str, danger: bool) -> egui::Response {
     let p = colors();
     let resp = ui.interact(r, ui.scope_id().with(salt), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip);
+    widgets::button_named(&resp, tip);
     if resp.hovered() {
         ui.painter().rect_filled(r, CornerRadius::same(8), p.hl_strong);
     }
