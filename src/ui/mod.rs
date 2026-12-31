@@ -12,10 +12,12 @@
 //! - `fullscreen`: full screen on macOS without the menu bar and the Dock
 //! - [`appkit`]: what haze asks of macOS itself: hiding, the window's place, the Dock
 //!   menu, files opened with haze, Reduce Motion
+//! - `setup`: the windows that install and uninstall haze on Windows
 
 mod app;
 mod appkit;
 mod browse;
+mod fit;
 #[cfg(target_os = "macos")]
 mod fullscreen;
 mod icons;
@@ -23,6 +25,8 @@ mod load;
 mod logos;
 mod now_playing;
 mod session;
+#[cfg(windows)]
+pub mod setup;
 mod style;
 mod updates;
 mod video;
@@ -40,6 +44,13 @@ pub fn run() -> eframe::Result {
     // As an app on macOS, haze has its icon from its bundle, sharp at every size. An
     // empty one leaves it be; a bare binary has none.
     let icon = if appkit::in_bundle() { egui::IconData::default() } else { crate::icon::window_icon() };
+    #[cfg(windows)]
+    {
+        if let Err(e) = crate::install::keep_version() {
+            log_warn!("{e}");
+        }
+        crate::install::tidy();
+    }
     let viewport = egui::ViewportBuilder::default()
         .with_title("haze")
         .with_inner_size(metrics::WINDOW_SIZE)

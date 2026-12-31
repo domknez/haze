@@ -9,6 +9,8 @@ mod awake;
 mod cli;
 mod credentials;
 mod icon;
+#[cfg(windows)]
+mod install;
 mod iptv;
 mod library;
 mod media;

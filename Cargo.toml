@@ -5,6 +5,7 @@ edition = "2024"
 description = "Free and open source, ultra-lightweight desktop IPTV player (M3U and Xtream Codes), with AirPlay 2 output"
 license = "MIT"
 repository = "https://github.com/domknez/haze"
+default-run = "haze"
 
 [dependencies]
 cpal = "0.18"
@@ -63,6 +64,9 @@ raw-window-handle = "0.6"
 windows-native-keyring-store = { version = "1", default-features = false }
 # Keeping the display on while a picture plays.
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Power", "Win32_System_SystemServices", "Win32_System_Threading"] }
+# Installing and uninstalling (src/install.rs): shortcuts, the list of installed apps,
+# the user's folders, an executable's version.
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Registry", "Win32_UI_Shell"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 dbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
@@ -73,6 +77,18 @@ dbus = "0.9"
 # Link ffmpeg statically, from pkg-config (the macOS release, see
 # scripts/build-ffmpeg.sh); otherwise the system's ffmpeg libraries are used.
 static-ffmpeg = ["ffmpeg-next/static"]
+# Puts the Windows zip that HAZE_ZIP (a full path) names inside haze-setup, the
+# installer; see src/setup.rs and the Release workflow.
+setup = []
+
+[[bin]]
+name = "haze"
+path = "src/main.rs"
+
+# The Windows installer (src/setup.rs): haze's install code and look, without ffmpeg.
+[[bin]]
+name = "haze-setup"
+path = "src/setup.rs"
 
 [profile.release]
 opt-level = 3

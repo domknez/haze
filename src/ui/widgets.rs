@@ -138,7 +138,7 @@ pub fn logo_tile(painter: &egui::Painter, rect: Rect, name: &str, logo: Option<e
             painter.rect_filled(rect, radius, Color32::from_rgb(0x26, 0x26, 0x2c));
             let inner = rect.shrink(rect.width() * 0.12);
             let fitted = match logo_size {
-                Some(s) if s.x > 0.0 && s.y > 0.0 => super::video::fit(inner, s.x / s.y),
+                Some(s) if s.x > 0.0 && s.y > 0.0 => super::fit::fit(inner, s.x / s.y),
                 _ => inner,
             };
             painter.image(tex, fitted, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);

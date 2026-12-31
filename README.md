@@ -115,7 +115,7 @@ and [shortcuts][shortcuts].
 
 Download the latest version for your platform from
 [Releases](https://github.com/domknez/haze/releases/latest): a DMG for macOS 11+ (Apple
-Silicon and Intel, ffmpeg built in), a zip for Windows 10/11, and tarballs for Linux
+Silicon and Intel, ffmpeg built in), an installer (or a zip) for Windows 10/11, and tarballs for Linux
 x86_64 and ARM64. You need an M3U playlist or an Xtream Codes login, or start with the
 free channels.
 
@@ -129,11 +129,17 @@ Settings → Privacy & Security.
 </details>
 
 <details>
-<summary><b>Windows</b>: if SmartScreen shows a warning</summary>
+<summary><b>Windows</b>: the installer, and SmartScreen</summary>
 
-Unzip and run `haze.exe`. Keep the DLLs beside it: they are ffmpeg (LGPL builds from
-[BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds)). On a SmartScreen warning
-choose **More info → Run anyway**.
+Run `haze-…-windows-x64-setup.exe`. It installs haze for you alone (no administrator
+needed) in `%LOCALAPPDATA%\Programs\haze`, with a Start menu entry and, if you like, one
+on the desktop. Uninstall it from Windows' *Installed apps*, or run the installer again;
+your settings, sources and recordings stay. On a SmartScreen warning choose **More info →
+Run anyway**.
+
+To run haze without installing it, take the zip instead, unzip it and run `haze.exe`.
+Keep the DLLs beside it: they are ffmpeg (LGPL builds from
+[BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds)).
 
 </details>
 
@@ -228,7 +234,10 @@ src/
 ├── media/     playback: demux → audio (drives the clock) and video (waits for it),
 │              recording what's read, and recording in the background
 ├── output/    local sound card and AirPlay 1/2
-└── ui/        egui: the stage, glass panels, menus, the add-source dialog, GPU video
+├── ui/        egui: the stage, glass panels, menus, the add-source dialog, GPU video
+├── install.rs installing and uninstalling on Windows
+└── setup.rs   the Windows installer, a program of its own (haze-setup), since haze.exe
+               needs ffmpeg's DLLs
 ```
 
 </details>

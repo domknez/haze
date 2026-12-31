@@ -16,6 +16,11 @@ pub enum Command {
     CheckUpdate,
     /// Install the latest release in place (no relaunch).
     SelfUpdate,
+    /// Take an installed haze off this computer (Windows).
+    #[cfg(windows)]
+    Uninstall {
+        quiet: bool,
+    },
     Help,
     /// Something that isn't a command: usage, and a failure.
     Unknown,
@@ -34,6 +39,8 @@ impl Command {
             },
             "check-update" => Command::CheckUpdate,
             "self-update" => Command::SelfUpdate,
+            #[cfg(windows)]
+            crate::install::UNINSTALL_ARG => Command::Uninstall { quiet: args.next().as_deref() == Some(crate::install::QUIET_ARG) },
             "help" | "--help" | "-h" => Command::Help,
             _ => Command::Unknown,
         })
@@ -45,6 +52,8 @@ impl Command {
             Command::Probe { url, seconds, from } => probe(&url, seconds, from),
             Command::CheckUpdate => check_update(),
             Command::SelfUpdate => self_update(),
+            #[cfg(windows)]
+            Command::Uninstall { quiet } => crate::ui::setup::uninstall(quiet),
             Command::Help => {
                 println!("{USAGE}");
                 true
@@ -88,7 +97,13 @@ fn self_update() -> bool {
     };
     let progress = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
     match crate::update::install(&release, &progress) {
-        Ok(_) => println!("installed haze {}", release.version),
+        Ok(_) => {
+            println!("installed haze {}", release.version);
+            #[cfg(windows)]
+            if let Err(e) = crate::install::note_version(&release.version) {
+                eprintln!("{e}");
+            }
+        }
         Err(e) => {
             eprintln!("update failed: {e}");
             return false;
@@ -147,4 +162,19 @@ fn probe(url: &str, seconds: u64, from: Option<f64>) -> bool {
     }
     println!("{:#?}", player.info());
     !matches!(player.status(), Status::Failed(_))
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::Command;
+
+    fn parse(args: &[&str]) -> Option<Command> {
+        Command::parse(args.iter().map(|a| a.to_string()))
+    }
+
+    #[test]
+    fn uninstalling_never_opens_the_app() {
+        assert!(matches!(parse(&["--uninstall"]), Some(Command::Uninstall { quiet: false })));
+        assert!(matches!(parse(&["--uninstall", "--quiet"]), Some(Command::Uninstall { quiet: true })));
+    }
 }
