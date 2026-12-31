@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.25 (2026-12-31)
+
 - macOS: menus at the top of the screen: haze (About, Settings, Check for Updates),
   File, Edit, View, Playback, Window and Help, and a Dock menu with play/pause, next
   and previous channel, back to live and mute. `⌃⌘F` makes the window full screen,
